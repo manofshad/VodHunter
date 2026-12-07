@@ -95,6 +95,80 @@ def test_tracks_are_scoped_by_video_before_minimum_support() -> None:
     assert result.unmatched_ranges == [UnmatchedRange(0.0, 3.0)]
 
 
+def test_recovers_short_consecutive_audio_after_a_cut() -> None:
+    candidates = _track(2.0, 5, 12307.0, similarity=0.72)
+    candidates += _track(4.5, 3, 12309.5, similarity=0.8)
+    candidates += _track(8.0, 5, 140.0, video_id=2, similarity=0.54)
+
+    service = AlignmentService(AlignmentConfig(recover_short_matches=True))
+    result = service.align_candidates(candidates, query_duration_seconds=12.0)
+
+    assert result.found
+    assert result.timestamp_seconds == 12309
+    assert [(part.query_start, part.query_end) for part in result.segments] == [(2.0, 4.5)]
+    assert result.unmatched_ranges == [UnmatchedRange(0.0, 2.0), UnmatchedRange(4.5, 12.0)]
+
+
+def test_short_recovery_rejects_similar_alternate_source() -> None:
+    candidates = _track(0.0, 5, 100.0, similarity=0.76)
+    candidates += _track(0.0, 5, 120.0, similarity=0.74, rank=1)
+    candidates += _track(3.0, 3, 104.0, similarity=0.8)
+
+    service = AlignmentService(AlignmentConfig(recover_short_matches=True))
+    result = service.align_candidates(candidates, query_duration_seconds=12.0)
+
+    assert not result.found
+
+
+def test_short_recovery_requires_contiguous_evidence() -> None:
+    candidates = [_candidate(t, 100.0) for t in (0.0, 0.5, 1.5, 2.0, 2.5)]
+
+    service = AlignmentService(AlignmentConfig(recover_short_matches=True))
+    result = service.align_candidates(candidates, query_duration_seconds=12.0)
+
+    assert not result.found
+
+
+def test_short_recovery_rejects_one_very_strong_excerpt() -> None:
+    candidates = _track(0.0, 6, 4155.0, similarity=0.93)
+
+    service = AlignmentService(AlignmentConfig(recover_short_matches=True))
+
+    assert not service.align_candidates(candidates, query_duration_seconds=20.5).found
+
+
+def test_short_recovery_rejects_unrelated_excerpts_from_the_same_vod() -> None:
+    candidates = _track(18.5, 3, 11172.5, similarity=0.71)
+    candidates += _track(23.0, 6, 4132.0, similarity=0.93)
+
+    service = AlignmentService(AlignmentConfig(recover_short_matches=True))
+
+    assert not service.align_candidates(candidates, query_duration_seconds=44.0).found
+
+
+def test_short_recovery_counts_competing_coverage_across_cuts() -> None:
+    candidates = _track(1.0, 5, 100.0, similarity=0.76)
+    candidates += _track(0.0, 5, 120.0, similarity=0.74, rank=1)
+    candidates += _track(2.5, 5, 210.0, similarity=0.74, rank=1)
+    candidates += _track(5.5, 3, 104.0, similarity=0.8)
+
+    service = AlignmentService(AlignmentConfig(recover_short_matches=True))
+
+    assert not service.align_candidates(candidates, query_duration_seconds=12.0).found
+
+
+def test_short_recovery_is_opt_in_for_alignment_callers() -> None:
+    candidates = _track(0.0, 5, 100.0)
+    candidates += _track(4.0, 3, 104.0)
+    service = AlignmentService(AlignmentConfig(min_segment_duration_seconds=10.0))
+    opted_in = AlignmentService(
+        AlignmentConfig(min_segment_duration_seconds=10.0, recover_short_matches=True)
+    )
+
+    assert not service.align_candidates(candidates, query_duration_seconds=12.0).found
+    assert opted_in.align_candidates(candidates, query_duration_seconds=12.0).found
+
+
 def test_nearby_tracks_merge_within_one_video() -> None:
     config = AlignmentConfig(
         min_support=6,

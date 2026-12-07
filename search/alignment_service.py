@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections import defaultdict
+from dataclasses import dataclass, replace
 import math
 from typing import Iterable
 
@@ -30,6 +31,7 @@ class AlignmentConfig:
     merge_query_gap_seconds: float = 1.0
     merge_offset_tolerance_seconds: float = 4.0
     max_segments: int = 12
+    recover_short_matches: bool = False
 
     def __post_init__(self) -> None:
         positive = {
@@ -292,6 +294,79 @@ def build_alignment_segments(
     return _merge_segments(_deduplicate_segments(scored, config), config)
 
 
+def _recover_short_segments(
+    candidates: list[FingerprintCandidate],
+    config: AlignmentConfig,
+) -> list[SearchSegment]:
+    # Two independent excerpts from the same VOD can support a match even
+    # when neither excerpt is long enough for ordinary alignment.
+    hop = config.fingerprint_hop_seconds
+    minimum_support = max(3, math.ceil(1.5 / hop))
+    maximum_support = math.ceil(4.0 / hop) - 1
+    short_config = replace(
+        config,
+        offset_bin_seconds=hop / 2,
+        offset_tolerance_seconds=min(config.offset_tolerance_seconds, hop * 0.24),
+        max_unmatched_gap_seconds=0.0,
+        min_support=minimum_support,
+        min_segment_duration_seconds=1.5,
+        min_density=1.0,
+        min_score=max(0.62, config.min_score),
+    )
+    plausible = [candidate for candidate in candidates if candidate.similarity >= 0.50]
+    proposed: list[tuple[SearchSegment, tuple[int, ...]]] = []
+    proposals_by_query_index: dict[int, list[SearchSegment]] = defaultdict(list)
+    for run in _candidate_runs(plausible, short_config):
+        for start in range(len(run) - minimum_support + 1):
+            for length in range(minimum_support, min(len(run) - start, maximum_support) + 1):
+                window = run[start : start + length]
+                if len({candidate.fingerprint_id for candidate in window}) != length:
+                    continue
+                segment = _segment_from_run(window, short_config)
+                if segment is not None and segment.vod_start >= 0:
+                    indices = tuple(candidate.query_index for candidate in window)
+                    proposed.append((segment, indices))
+                    for index in indices:
+                        proposals_by_query_index[index].append(segment)
+
+    unambiguous = []
+    for segment, indices in proposed:
+        if segment.score < short_config.min_score:
+            continue
+        competing_support = sum(
+            any(
+                other.mean_similarity >= segment.mean_similarity - 0.06
+                and (
+                    other.video_id != segment.video_id
+                    or abs(other.offset_seconds - segment.offset_seconds) > hop
+                )
+                for other in proposals_by_query_index[index]
+            )
+            for index in indices
+        )
+        if competing_support < 0.75 * len(indices):
+            unambiguous.append(segment)
+
+    corroborated = [
+        segment
+        for segment in unambiguous
+        if segment.supporting_fingerprints >= 5
+        and any(_corroborates_short_segment(segment, other) for other in unambiguous)
+    ]
+    return _deduplicate_segments(corroborated, config)
+
+
+def _corroborates_short_segment(left: SearchSegment, right: SearchSegment) -> bool:
+    if left.query_start > right.query_start:
+        left, right = right, left
+    return (
+        left.video_id == right.video_id
+        and left.query_end <= right.query_start
+        and left.vod_end <= right.vod_start
+        and abs(left.offset_seconds - right.offset_seconds) <= 60.0
+    )
+
+
 def unmatched_query_ranges(
     segments: Iterable[SearchSegment],
     query_duration_seconds: float,
@@ -337,6 +412,9 @@ class AlignmentService:
 
         candidate_list = list(candidates)
         segments = build_alignment_segments(candidate_list, self.config)
+        recovered = not segments and self.config.recover_short_matches
+        if recovered:
+            segments = _recover_short_segments(candidate_list, self.config)
         unmatched = unmatched_query_ranges(segments, query_duration_seconds)
         primary = max(
             segments,
@@ -368,7 +446,7 @@ class AlignmentService:
             score=primary.score,
             ranking_score=primary.ranking_score,
             reason=(
-                f"Accepted {len(segments)} supported segment"
+                f"{'Recovered' if recovered else 'Accepted'} {len(segments)} supported segment"
                 f"{'s' if len(segments) != 1 else ''}; primary has "
                 f"{primary.supporting_fingerprints} fingerprints"
             ),

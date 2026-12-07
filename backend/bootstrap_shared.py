@@ -75,7 +75,7 @@ def build_search_stack(
     from search.search_service import SearchService
 
     query_embedder = build_local_query_embedder()
-    alignment_config = AlignmentConfig()
+    alignment_config = AlignmentConfig(recover_short_matches=True)
     search_service = SearchService(
         videos=repositories.videos,
         fingerprints=repositories.fingerprints,
