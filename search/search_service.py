@@ -106,6 +106,17 @@ def _embedding_observation(query_embedder: QueryEmbedder) -> dict[str, object | 
     }
 
 
+def _add_duration(
+    metadata: SearchExecutionMetadata,
+    field: str,
+    started_at: float,
+) -> None:
+    """Add a recovery attempt to an execution-metadata duration total."""
+
+    elapsed = _duration_ms(time.perf_counter() - started_at) or 0
+    setattr(metadata, field, (getattr(metadata, field) or 0) + elapsed)
+
+
 def _whole_query_unmatched(query_duration_seconds: float) -> list[UnmatchedRange]:
     if query_duration_seconds <= 0:
         return []
@@ -424,6 +435,7 @@ class SearchService:
     ) -> AlignmentResult | None:
         best: tuple[AlignmentResult, float] | None = None
         for speed in self.speed_recovery_factors:
+            started_at = time.perf_counter()
             slowed_wav = self.preprocessor.prepare_slowed(prepared_wav, speed)
             try:
                 embeddings, timestamps = self.query_embedder.embed(slowed_wav)
@@ -432,8 +444,10 @@ class SearchService:
                 )
             finally:
                 self.preprocessor.cleanup(slowed_wav)
+            _add_duration(metadata, "embed_duration_ms", started_at)
             if embeddings.size == 0:
                 continue
+            started_at = time.perf_counter()
             candidates = self.fingerprints.query_fingerprint_candidates(
                 query_embeddings=embeddings,
                 query_timestamps=timestamps,
@@ -443,10 +457,14 @@ class SearchService:
                 preprocessing_version=metadata.preprocessing_version,
                 date_range=date_range,
             )
+            _add_duration(metadata, "vector_query_duration_ms", started_at)
+            metadata.candidate_count = (metadata.candidate_count or 0) + len(candidates)
+            started_at = time.perf_counter()
             result = self.alignment.align_candidates(
                 candidates,
                 query_duration_seconds=query_duration_seconds * speed,
             )
+            _add_duration(metadata, "alignment_duration_ms", started_at)
             if not result.found or (result.score or 0.0) < SPEED_RECOVERY_MIN_SCORE:
                 continue
             if best is None or (result.score or 0.0) > (best[0].score or 0.0):
@@ -467,6 +485,7 @@ class SearchService:
                 segment,
                 query_start=segment.query_start / speed,
                 query_end=segment.query_end / speed,
+                offset_seconds=segment.vod_start - segment.query_start / speed,
             )
             for segment in result.segments
         ]

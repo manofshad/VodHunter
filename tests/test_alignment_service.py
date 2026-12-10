@@ -226,6 +226,33 @@ def test_jump_cut_recovery_rejects_unrelated_short_excerpts(steps, video_ids) ->
     assert not result.found
 
 
+def test_stronger_excerpt_from_another_vod_does_not_erase_jump_cut_evidence() -> None:
+    candidates = _jump_cut_edit([0.0, 5.0, 12.0])
+    candidates += _track(0.0, 4, 9000.0, video_id=2, similarity=0.99)
+
+    result = AlignmentService().align_candidates(candidates, query_duration_seconds=6.0)
+
+    assert result.found
+    assert result.video_id == 1
+    assert len(result.segments) == 3
+
+
+def test_heavy_isolated_excerpt_does_not_hide_a_qualifying_chain() -> None:
+    chain = (
+        _track(0.0, 4, 100.0, similarity=0.5)
+        + _track(2.0, 3, 105.0, similarity=0.5)
+        + _track(3.5, 3, 110.0, similarity=0.5)
+    )
+    isolated = _track(6.0, 6, 5000.0, similarity=0.99)
+
+    result = AlignmentService().align_candidates(
+        chain + isolated, query_duration_seconds=9.0
+    )
+
+    assert result.found
+    assert [segment.vod_start for segment in result.segments] == [100.0, 107.0, 113.5]
+
+
 def test_jump_cut_recovery_can_be_disabled() -> None:
     result = AlignmentService(AlignmentConfig(jump_cut_recovery=False)).align_candidates(
         _jump_cut_edit([0.0, 5.0, 12.0]),

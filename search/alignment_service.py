@@ -301,7 +301,6 @@ _JUMP_CUT_RUN_DENSITY = 0.6
 _JUMP_CUT_RUN_SCORE = 0.25
 _JUMP_CUT_MAX_QUERY_GAP_SECONDS = 3.0
 _JUMP_CUT_MAX_VOD_GAP_SECONDS = 90.0
-_JUMP_CUT_MIN_EXCERPTS = 2
 _JUMP_CUT_MIN_SUPPORT = 10
 _JUMP_CUT_MIN_COVERAGE_SECONDS = 4.0
 
@@ -339,50 +338,73 @@ def build_jump_cut_segments(
         and segment.score >= _JUMP_CUT_RUN_SCORE
         and segment.vod_start >= 0
     ]
-    excerpts = _deduplicate_segments(
-        excerpts, replace(config, max_segments=max(1, len(excerpts)))
-    )
-
-    best_value = 0.0
-    best_chain: list[SearchSegment] = []
     by_video: dict[int, list[SearchSegment]] = {}
     for excerpt in excerpts:
         by_video.setdefault(excerpt.video_id, []).append(excerpt)
-    for video_excerpts in by_video.values():
-        video_excerpts.sort(key=lambda segment: segment.query_start)
-        values = [
-            segment.supporting_fingerprints * segment.mean_similarity
-            for segment in video_excerpts
-        ]
-        totals = list(values)
-        previous = [-1] * len(video_excerpts)
-        for right_index, right in enumerate(video_excerpts):
-            for left_index in range(right_index):
-                if not _chains_into(video_excerpts[left_index], right, hop):
-                    continue
-                total = totals[left_index] + values[right_index]
-                if total > totals[right_index]:
-                    totals[right_index] = total
-                    previous[right_index] = left_index
 
-        end = max(range(len(video_excerpts)), key=totals.__getitem__)
-        chain: list[SearchSegment] = []
-        while end != -1:
-            chain.append(video_excerpts[end])
-            end = previous[end]
-        chain.reverse()
-        if (
-            len(chain) >= _JUMP_CUT_MIN_EXCERPTS
-            and sum(segment.supporting_fingerprints for segment in chain)
-            >= _JUMP_CUT_MIN_SUPPORT
-            and sum(segment.duration_seconds for segment in chain)
-            + 1e-6
-            >= _JUMP_CUT_MIN_COVERAGE_SECONDS
-            and max(totals) > best_value
-        ):
-            best_value = max(totals)
-            best_chain = chain
+    best_value = 0.0
+    best_chain: list[SearchSegment] = []
+    for video_excerpts in by_video.values():
+        # Overlapping excerpts compete only within one VOD, so a strong
+        # excerpt from another VOD cannot erase this VOD's evidence.
+        video_excerpts = _deduplicate_segments(
+            video_excerpts, replace(config, max_segments=len(video_excerpts))
+        )
+        for value, chain in _multi_excerpt_chains(video_excerpts, hop):
+            if (
+                value > best_value
+                and sum(segment.supporting_fingerprints for segment in chain)
+                >= _JUMP_CUT_MIN_SUPPORT
+                and sum(segment.duration_seconds for segment in chain) + 1e-6
+                >= _JUMP_CUT_MIN_COVERAGE_SECONDS
+            ):
+                best_value = value
+                best_chain = chain
     return best_chain[: config.max_segments]
+
+
+def _multi_excerpt_chains(
+    excerpts: list[SearchSegment],
+    hop: float,
+) -> list[tuple[float, list[SearchSegment]]]:
+    """Return the heaviest chain of two or more excerpts ending at each excerpt.
+
+    Single excerpts are tracked separately so a heavy isolated excerpt cannot
+    displace a qualifying multi-excerpt chain.
+    """
+
+    values = [
+        segment.supporting_fingerprints * segment.mean_similarity
+        for segment in excerpts
+    ]
+    multi = [-math.inf] * len(excerpts)
+    previous = [-1] * len(excerpts)
+    previous_is_multi = [False] * len(excerpts)
+    for right_index, right in enumerate(excerpts):
+        for left_index in range(right_index):
+            if not _chains_into(excerpts[left_index], right, hop):
+                continue
+            left_is_multi = multi[left_index] > values[left_index]
+            base = multi[left_index] if left_is_multi else values[left_index]
+            if base + values[right_index] > multi[right_index]:
+                multi[right_index] = base + values[right_index]
+                previous[right_index] = left_index
+                previous_is_multi[right_index] = left_is_multi
+
+    chains = []
+    for end_index, value in enumerate(multi):
+        if value == -math.inf:
+            continue
+        chain = [excerpts[end_index]]
+        index, is_multi = previous[end_index], previous_is_multi[end_index]
+        while True:
+            chain.append(excerpts[index])
+            if not is_multi:
+                break
+            index, is_multi = previous[index], previous_is_multi[index]
+        chain.reverse()
+        chains.append((value, chain))
+    return chains
 
 
 def unmatched_query_ranges(
