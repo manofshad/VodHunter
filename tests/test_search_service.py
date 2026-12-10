@@ -22,6 +22,12 @@ class FakePreprocessor:
     def cleanup(self, path: str) -> None:
         return None
 
+    def audible_window_mask(self, wav_path: str) -> np.ndarray:
+        return np.ones(0, dtype=bool)
+
+    def prepare_slowed(self, wav_path: str, speed: float) -> str:
+        return f"{wav_path}@{speed:g}"
+
 class FakeQueryEmbedder:
 
     def __init__(self, embeddings: np.ndarray, timestamps: np.ndarray):
@@ -297,3 +303,117 @@ class TestSearchService:
         service.search_file("clip.mp4", "xqc", query_duration_seconds=133.166667)
 
         assert preprocessor.duration_limits == [133.166667]
+
+
+class SequenceAlignment:
+
+    def __init__(self, *results: AlignmentResult):
+        self.results = list(results)
+        self.durations: list[float] = []
+
+    def align_candidates(self, candidates, *, query_duration_seconds):
+        self.durations.append(query_duration_seconds)
+        return self.results.pop(0)
+
+
+def _speed_recovery_service(alignment, preprocessor=None, embedder=None) -> SearchService:
+    store = FakeStore()
+    return SearchService(
+        videos=store,
+        fingerprints=store,
+        preprocessor=preprocessor or FakePreprocessor(),
+        query_embedder=embedder or FakeQueryEmbedder(
+            embeddings=np.ones((4, 2), dtype=np.float32),
+            timestamps=np.arange(4, dtype=np.float32) * 0.5,
+        ),
+        alignment=alignment,
+        speed_recovery_factors=(1.15, 1.3),
+    )
+
+
+def test_unmatched_clip_is_retried_slowed_down_and_reported_in_clip_time() -> None:
+    slowed_segment = SearchSegment(2.6, 13.0, 777, 1002.6, 1013.0, 0.7, 7.0, 1000.0, 0.8, 1.0, 21, 15)
+    alignment = SequenceAlignment(
+        AlignmentResult(found=False, reason='No aligned match found'),
+        AlignmentResult(found=False, reason='No aligned match found'),
+        AlignmentResult(
+            found=True,
+            video_id=777,
+            timestamp_seconds=1003,
+            score=0.7,
+            ranking_score=7.0,
+            reason='Accepted 1 supported segment; primary has 21 fingerprints',
+            segments=[slowed_segment],
+        ),
+    )
+    stage_timings: list[str] = []
+
+    execution = _speed_recovery_service(alignment).search_file(
+        'clip.mp4',
+        'xqc',
+        query_duration_seconds=10.0,
+        on_stage_timing=lambda stage, _ms: stage_timings.append(stage),
+    )
+
+    result = execution.result
+    assert result.found
+    assert result.timestamp_seconds == 1003
+    assert alignment.durations == [10.0, 11.5, 13.0]
+    assert [(s.query_start, s.query_end, s.vod_start, s.vod_end) for s in result.segments] == [
+        (2.0, 10.0, 1002.6, 1013.0)
+    ]
+    assert [(r.query_start, r.query_end) for r in result.unmatched_ranges] == [(0.0, 2.0)]
+    assert result.reason.endswith('matched after undoing a 1.3x speed-up')
+    assert 'speed_recovery' in stage_timings
+    assert execution.metadata.segment_count == 1
+
+
+def test_weak_slowed_match_is_not_accepted() -> None:
+    weak = AlignmentResult(
+        found=True,
+        video_id=777,
+        timestamp_seconds=1000,
+        score=0.2,
+        segments=[SearchSegment(0.0, 4.0, 777, 1000.0, 1004.0, 0.2, 1.0, 1000.0, 0.5, 1.0, 8, 0)],
+    )
+    alignment = SequenceAlignment(
+        AlignmentResult(found=False, reason='No aligned match found'), weak, weak
+    )
+
+    result = _speed_recovery_service(alignment).search_file('clip.mp4', 'xqc').result
+
+    assert not result.found
+    assert result.reason == 'No aligned match found'
+
+
+def test_silent_query_windows_are_not_searched() -> None:
+
+    class HalfSilentPreprocessor(FakePreprocessor):
+
+        def audible_window_mask(self, wav_path: str) -> np.ndarray:
+            return np.array([False, True, True, False])
+
+    class RecordingStore(FakeStore):
+        searched_timestamps: list[float] = []
+
+        def query_fingerprint_candidates(self, query_embeddings, query_timestamps, **kwargs):
+            RecordingStore.searched_timestamps = query_timestamps.tolist()
+            return super().query_fingerprint_candidates(query_embeddings, query_timestamps, **kwargs)
+
+    store = RecordingStore()
+    service = SearchService(
+        videos=store,
+        fingerprints=store,
+        preprocessor=HalfSilentPreprocessor(),
+        query_embedder=FakeQueryEmbedder(
+            embeddings=np.ones((4, 2), dtype=np.float32),
+            timestamps=np.arange(4, dtype=np.float32) * 0.5,
+        ),
+        alignment=FakeAlignment(AlignmentResult(found=False, reason='No aligned match found')),
+        speed_recovery_factors=(),
+    )
+
+    execution = service.search_file('clip.mp4', 'xqc')
+
+    assert RecordingStore.searched_timestamps == [0.5, 1.0]
+    assert execution.metadata.query_fingerprint_count == 2

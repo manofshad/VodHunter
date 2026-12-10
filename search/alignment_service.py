@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 from typing import Iterable
 
@@ -30,6 +30,7 @@ class AlignmentConfig:
     merge_query_gap_seconds: float = 1.0
     merge_offset_tolerance_seconds: float = 4.0
     max_segments: int = 12
+    jump_cut_recovery: bool = True
 
     def __post_init__(self) -> None:
         positive = {
@@ -292,6 +293,98 @@ def build_alignment_segments(
     return _merge_segments(_deduplicate_segments(scored, config), config)
 
 
+# Jump-cut edits keep 1-3 second excerpts, so no single excerpt reaches the
+# ordinary support and duration minimums. Consecutive excerpts from one VOD
+# still advance through it, which unrelated audio rarely does.
+_JUMP_CUT_RUN_SUPPORT = 3
+_JUMP_CUT_RUN_DENSITY = 0.6
+_JUMP_CUT_RUN_SCORE = 0.25
+_JUMP_CUT_MAX_QUERY_GAP_SECONDS = 3.0
+_JUMP_CUT_MAX_VOD_GAP_SECONDS = 90.0
+_JUMP_CUT_MIN_EXCERPTS = 2
+_JUMP_CUT_MIN_SUPPORT = 10
+_JUMP_CUT_MIN_COVERAGE_SECONDS = 4.0
+
+
+def _chains_into(left: SearchSegment, right: SearchSegment, hop: float) -> bool:
+    query_gap = right.query_start - left.query_end
+    vod_gap = right.vod_start - left.vod_end
+    return (
+        -hop <= query_gap <= _JUMP_CUT_MAX_QUERY_GAP_SECONDS
+        and -hop <= vod_gap <= _JUMP_CUT_MAX_VOD_GAP_SECONDS
+    )
+
+
+def build_jump_cut_segments(
+    candidates: Iterable[FingerprintCandidate],
+    config: AlignmentConfig,
+) -> list[SearchSegment]:
+    """Recover a match from short excerpts that advance through one VOD."""
+
+    hop = config.fingerprint_hop_seconds
+    excerpt_config = replace(
+        config,
+        offset_bin_seconds=hop,
+        offset_tolerance_seconds=hop,
+        max_unmatched_gap_seconds=hop,
+        min_support=_JUMP_CUT_RUN_SUPPORT,
+        min_segment_duration_seconds=_JUMP_CUT_RUN_SUPPORT * hop,
+        min_density=_JUMP_CUT_RUN_DENSITY,
+        min_score=_JUMP_CUT_RUN_SCORE,
+    )
+    excerpts = [
+        segment
+        for run in _candidate_runs(candidates, excerpt_config)
+        if (segment := _segment_from_run(run, excerpt_config)) is not None
+        and segment.score >= _JUMP_CUT_RUN_SCORE
+        and segment.vod_start >= 0
+    ]
+    excerpts = _deduplicate_segments(
+        excerpts, replace(config, max_segments=max(1, len(excerpts)))
+    )
+
+    best_value = 0.0
+    best_chain: list[SearchSegment] = []
+    by_video: dict[int, list[SearchSegment]] = {}
+    for excerpt in excerpts:
+        by_video.setdefault(excerpt.video_id, []).append(excerpt)
+    for video_excerpts in by_video.values():
+        video_excerpts.sort(key=lambda segment: segment.query_start)
+        values = [
+            segment.supporting_fingerprints * segment.mean_similarity
+            for segment in video_excerpts
+        ]
+        totals = list(values)
+        previous = [-1] * len(video_excerpts)
+        for right_index, right in enumerate(video_excerpts):
+            for left_index in range(right_index):
+                if not _chains_into(video_excerpts[left_index], right, hop):
+                    continue
+                total = totals[left_index] + values[right_index]
+                if total > totals[right_index]:
+                    totals[right_index] = total
+                    previous[right_index] = left_index
+
+        end = max(range(len(video_excerpts)), key=totals.__getitem__)
+        chain: list[SearchSegment] = []
+        while end != -1:
+            chain.append(video_excerpts[end])
+            end = previous[end]
+        chain.reverse()
+        if (
+            len(chain) >= _JUMP_CUT_MIN_EXCERPTS
+            and sum(segment.supporting_fingerprints for segment in chain)
+            >= _JUMP_CUT_MIN_SUPPORT
+            and sum(segment.duration_seconds for segment in chain)
+            + 1e-6
+            >= _JUMP_CUT_MIN_COVERAGE_SECONDS
+            and max(totals) > best_value
+        ):
+            best_value = max(totals)
+            best_chain = chain
+    return best_chain[: config.max_segments]
+
+
 def unmatched_query_ranges(
     segments: Iterable[SearchSegment],
     query_duration_seconds: float,
@@ -337,6 +430,10 @@ class AlignmentService:
 
         candidate_list = list(candidates)
         segments = build_alignment_segments(candidate_list, self.config)
+        recovered = False
+        if not segments and self.config.jump_cut_recovery:
+            segments = build_jump_cut_segments(candidate_list, self.config)
+            recovered = bool(segments)
         unmatched = unmatched_query_ranges(segments, query_duration_seconds)
         primary = max(
             segments,
@@ -368,7 +465,8 @@ class AlignmentService:
             score=primary.score,
             ranking_score=primary.ranking_score,
             reason=(
-                f"Accepted {len(segments)} supported segment"
+                f"{'Recovered' if recovered else 'Accepted'} {len(segments)} "
+                f"{'jump-cut excerpt' if recovered else 'supported segment'}"
                 f"{'s' if len(segments) != 1 else ''}; primary has "
                 f"{primary.supporting_fingerprints} fingerprints"
             ),

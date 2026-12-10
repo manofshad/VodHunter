@@ -11,6 +11,9 @@ class FakePreprocessor:
     def cleanup(self, path: str) -> None:
         return None
 
+    def audible_window_mask(self, wav_path: str) -> np.ndarray:
+        return np.ones(1, dtype=bool)
+
 class FakeQueryEmbedder:
 
     last_result = None
