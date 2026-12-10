@@ -270,6 +270,22 @@ def test_heavier_chain_with_too_few_fingerprints_does_not_hide_a_qualifying_chai
     assert [segment.vod_start for segment in result.segments] == [100.0, 110.0, 115.0]
 
 
+def test_stronger_overlapping_excerpt_elsewhere_in_the_vod_does_not_hide_the_chain() -> None:
+    valid = (
+        _track(0.0, 4, 100.0, similarity=0.5, rank=1)
+        + _track(2.0, 3, 108.0, similarity=0.5)
+        + _track(6.5, 3, 108.5, similarity=0.5)
+    )
+    distractor = _track(0.0, 4, 5000.0, similarity=0.99)
+
+    result = AlignmentService().align_candidates(
+        valid + distractor, query_duration_seconds=8.0
+    )
+
+    assert result.found
+    assert [segment.vod_start for segment in result.segments] == [100.0, 110.0, 115.0]
+
+
 def test_jump_cut_recovery_can_be_disabled() -> None:
     result = AlignmentService(AlignmentConfig(jump_cut_recovery=False)).align_candidates(
         _jump_cut_edit([0.0, 5.0, 12.0]),

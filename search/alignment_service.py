@@ -308,8 +308,9 @@ _JUMP_CUT_MIN_COVERAGE_SECONDS = 4.0
 def _chains_into(left: SearchSegment, right: SearchSegment, hop: float) -> bool:
     query_gap = right.query_start - left.query_end
     vod_gap = right.vod_start - left.vod_end
+    # Chained excerpts never share clip windows, so no fingerprint counts twice.
     return (
-        -hop <= query_gap <= _JUMP_CUT_MAX_QUERY_GAP_SECONDS
+        -1e-6 <= query_gap <= _JUMP_CUT_MAX_QUERY_GAP_SECONDS
         and -hop <= vod_gap <= _JUMP_CUT_MAX_VOD_GAP_SECONDS
     )
 
@@ -345,11 +346,9 @@ def build_jump_cut_segments(
     best_value = 0.0
     best_chain: list[SearchSegment] = []
     for video_excerpts in by_video.values():
-        # Overlapping excerpts compete only within one VOD, so a strong
-        # excerpt from another VOD cannot erase this VOD's evidence.
-        video_excerpts = _deduplicate_segments(
-            video_excerpts, replace(config, max_segments=len(video_excerpts))
-        )
+        # Every offset hypothesis reaches the chain search; a stronger
+        # overlapping excerpt elsewhere must not erase the true chain's evidence.
+        video_excerpts.sort(key=lambda segment: (segment.query_start, segment.vod_start))
         found = _best_qualifying_chain(video_excerpts, hop)
         if found is not None and found[0] > best_value:
             best_value, best_chain = found
