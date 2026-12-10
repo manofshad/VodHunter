@@ -350,61 +350,67 @@ def build_jump_cut_segments(
         video_excerpts = _deduplicate_segments(
             video_excerpts, replace(config, max_segments=len(video_excerpts))
         )
-        for value, chain in _multi_excerpt_chains(video_excerpts, hop):
-            if (
-                value > best_value
-                and sum(segment.supporting_fingerprints for segment in chain)
-                >= _JUMP_CUT_MIN_SUPPORT
-                and sum(segment.duration_seconds for segment in chain) + 1e-6
-                >= _JUMP_CUT_MIN_COVERAGE_SECONDS
-            ):
-                best_value = value
-                best_chain = chain
+        found = _best_qualifying_chain(video_excerpts, hop)
+        if found is not None and found[0] > best_value:
+            best_value, best_chain = found
     return best_chain[: config.max_segments]
 
 
-def _multi_excerpt_chains(
+def _best_qualifying_chain(
     excerpts: list[SearchSegment],
     hop: float,
-) -> list[tuple[float, list[SearchSegment]]]:
-    """Return the heaviest chain of two or more excerpts ending at each excerpt.
+) -> tuple[float, list[SearchSegment]] | None:
+    """Return the heaviest chain meeting every jump-cut requirement.
 
-    Single excerpts are tracked separately so a heavy isolated excerpt cannot
-    displace a qualifying multi-excerpt chain.
+    Weight alone cannot rank partial chains: a heavier chain can carry fewer
+    fingerprints. Each state therefore records the excerpt count, support and
+    coverage, capped at their minimums, and keeps the heaviest chain per state.
+    Future transitions depend only on that capped state, so this is exact.
     """
 
-    values = [
-        segment.supporting_fingerprints * segment.mean_similarity
-        for segment in excerpts
-    ]
-    multi = [-math.inf] * len(excerpts)
-    previous = [-1] * len(excerpts)
-    previous_is_multi = [False] * len(excerpts)
+    min_coverage_hops = math.ceil(_JUMP_CUT_MIN_COVERAGE_SECONDS / hop - 1e-6)
+    qualified = (2, _JUMP_CUT_MIN_SUPPORT, min_coverage_hops)
+    # states[index][(count, support, coverage)] = (weight, previous index, previous state)
+    states: list[dict[tuple[int, int, int], tuple[float, int, tuple[int, int, int] | None]]] = []
+    best: tuple[float, int] | None = None
     for right_index, right in enumerate(excerpts):
+        value = right.supporting_fingerprints * right.mean_similarity
+        support = right.supporting_fingerprints
+        coverage = round(right.duration_seconds / hop)
+        current = {
+            (1, min(support, qualified[1]), min(coverage, qualified[2])): (value, -1, None)
+        }
         for left_index in range(right_index):
             if not _chains_into(excerpts[left_index], right, hop):
                 continue
-            left_is_multi = multi[left_index] > values[left_index]
-            base = multi[left_index] if left_is_multi else values[left_index]
-            if base + values[right_index] > multi[right_index]:
-                multi[right_index] = base + values[right_index]
-                previous[right_index] = left_index
-                previous_is_multi[right_index] = left_is_multi
+            for (count, left_support, left_coverage), (weight, _, _) in states[
+                left_index
+            ].items():
+                key = (
+                    2,
+                    min(left_support + support, qualified[1]),
+                    min(left_coverage + coverage, qualified[2]),
+                )
+                if key not in current or weight + value > current[key][0]:
+                    current[key] = (
+                        weight + value,
+                        left_index,
+                        (count, left_support, left_coverage),
+                    )
+        states.append(current)
+        if qualified in current and (best is None or current[qualified][0] > best[0]):
+            best = (current[qualified][0], right_index)
+    if best is None:
+        return None
 
-    chains = []
-    for end_index, value in enumerate(multi):
-        if value == -math.inf:
-            continue
-        chain = [excerpts[end_index]]
-        index, is_multi = previous[end_index], previous_is_multi[end_index]
-        while True:
-            chain.append(excerpts[index])
-            if not is_multi:
-                break
-            index, is_multi = previous[index], previous_is_multi[index]
-        chain.reverse()
-        chains.append((value, chain))
-    return chains
+    chain: list[SearchSegment] = []
+    index: int = best[1]
+    key: tuple[int, int, int] | None = qualified
+    while key is not None:
+        chain.append(excerpts[index])
+        _, index, key = states[index][key]
+    chain.reverse()
+    return best[0], chain
 
 
 def unmatched_query_ranges(
