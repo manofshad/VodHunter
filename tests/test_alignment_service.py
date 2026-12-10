@@ -176,6 +176,125 @@ def test_support_duration_density_and_gap_thresholds_reject_weak_tracks() -> Non
     ) == []
 
 
+def _jump_cut_edit(offset_steps: list[float], *, video_ids: list[int] | None = None):
+    """Two-second excerpts back to back in the clip, each from a later VOD moment."""
+
+    candidates = []
+    offset = 100.0
+    for index, step in enumerate(offset_steps):
+        offset += step
+        candidates += _track(
+            index * 2.0,
+            4,
+            offset,
+            video_id=(video_ids or [1] * len(offset_steps))[index],
+        )
+    return candidates
+
+
+def test_jump_cut_excerpts_that_advance_through_one_vod_are_recovered() -> None:
+    candidates = _jump_cut_edit([0.0, 5.0, 12.0])
+    assert build_alignment_segments(candidates, AlignmentConfig()) == []
+
+    result = AlignmentService().align_candidates(candidates, query_duration_seconds=6.0)
+
+    assert result.found
+    assert result.video_id == 1
+    assert result.reason.startswith("Recovered 3 jump-cut excerpts")
+    assert [(s.query_start, s.vod_start) for s in result.segments] == [
+        (0.0, 100.0),
+        (2.0, 107.0),
+        (4.0, 121.0),
+    ]
+    assert result.unmatched_ranges == []
+
+
+@pytest.mark.parametrize(
+    ("steps", "video_ids"),
+    [
+        ([0.0, -20.0, -20.0], None),  # excerpts run backwards through the VOD
+        ([0.0, 200.0, 200.0], None),  # excerpts are minutes apart
+        ([0.0, 5.0, 5.0], [1, 2, 3]),  # excerpts come from different VODs
+        ([0.0], None),  # one short excerpt is not enough evidence
+    ],
+)
+def test_jump_cut_recovery_rejects_unrelated_short_excerpts(steps, video_ids) -> None:
+    candidates = _jump_cut_edit(steps, video_ids=video_ids)
+
+    result = AlignmentService().align_candidates(candidates, query_duration_seconds=6.0)
+
+    assert not result.found
+
+
+def test_stronger_excerpt_from_another_vod_does_not_erase_jump_cut_evidence() -> None:
+    candidates = _jump_cut_edit([0.0, 5.0, 12.0])
+    candidates += _track(0.0, 4, 9000.0, video_id=2, similarity=0.99)
+
+    result = AlignmentService().align_candidates(candidates, query_duration_seconds=6.0)
+
+    assert result.found
+    assert result.video_id == 1
+    assert len(result.segments) == 3
+
+
+def test_heavy_isolated_excerpt_does_not_hide_a_qualifying_chain() -> None:
+    chain = (
+        _track(0.0, 4, 100.0, similarity=0.5)
+        + _track(2.0, 3, 105.0, similarity=0.5)
+        + _track(3.5, 3, 110.0, similarity=0.5)
+    )
+    isolated = _track(6.0, 6, 5000.0, similarity=0.99)
+
+    result = AlignmentService().align_candidates(
+        chain + isolated, query_duration_seconds=9.0
+    )
+
+    assert result.found
+    assert [segment.vod_start for segment in result.segments] == [100.0, 107.0, 113.5]
+
+
+def test_heavier_chain_with_too_few_fingerprints_does_not_hide_a_qualifying_chain() -> None:
+    valid = (
+        _track(0.0, 4, 100.0, similarity=0.5)
+        + _track(2.0, 3, 108.0, similarity=0.5)
+        + _track(6.5, 3, 108.5, similarity=0.5)
+    )
+    # Chains into the last excerpt with more weight but only nine fingerprints.
+    distractor = _track(3.5, 6, 21.5, similarity=0.99)
+
+    result = AlignmentService().align_candidates(
+        valid + distractor, query_duration_seconds=8.0
+    )
+
+    assert result.found
+    assert [segment.vod_start for segment in result.segments] == [100.0, 110.0, 115.0]
+
+
+def test_stronger_overlapping_excerpt_elsewhere_in_the_vod_does_not_hide_the_chain() -> None:
+    valid = (
+        _track(0.0, 4, 100.0, similarity=0.5, rank=1)
+        + _track(2.0, 3, 108.0, similarity=0.5)
+        + _track(6.5, 3, 108.5, similarity=0.5)
+    )
+    distractor = _track(0.0, 4, 5000.0, similarity=0.99)
+
+    result = AlignmentService().align_candidates(
+        valid + distractor, query_duration_seconds=8.0
+    )
+
+    assert result.found
+    assert [segment.vod_start for segment in result.segments] == [100.0, 110.0, 115.0]
+
+
+def test_jump_cut_recovery_can_be_disabled() -> None:
+    result = AlignmentService(AlignmentConfig(jump_cut_recovery=False)).align_candidates(
+        _jump_cut_edit([0.0, 5.0, 12.0]),
+        query_duration_seconds=6.0,
+    )
+
+    assert not result.found
+
+
 def test_minimum_score_rejects_structurally_supported_weak_track() -> None:
     config = AlignmentConfig(min_score=0.10)
     weak_track = _track(0.0, 9, 100.0, similarity=0.05)

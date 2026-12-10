@@ -1,10 +1,18 @@
+from fractions import Fraction
 from pathlib import Path
 import math
 import shutil
 import subprocess
 import uuid
 
-from pipeline.nmfp_inference import NMFP_SAMPLE_RATE
+import numpy as np
+
+from pipeline.nmfp_inference import NMFP_SAMPLE_RATE, segment_audio_windows
+
+
+# Twitch replaces muted music with digital silence. Silent query windows match
+# those stretches in every VOD, so they carry no evidence about the source.
+SILENT_WINDOW_RMS = 1e-3
 
 
 class QueryPreprocessor:
@@ -62,6 +70,44 @@ class QueryPreprocessor:
             output_path.unlink(missing_ok=True)
             raise
 
+        return str(output_path)
+
+    def audible_window_mask(self, wav_path: str) -> np.ndarray:
+        """Return which NMFP windows of a prepared query contain sound."""
+
+        import soundfile as sf
+
+        audio, _sample_rate = sf.read(wav_path, dtype="float32", always_2d=False)
+        windows = segment_audio_windows(np.asarray(audio, dtype=np.float32))
+        if len(windows) == 0:
+            return np.zeros(0, dtype=bool)
+        return np.sqrt(np.mean(np.square(windows), axis=1)) >= SILENT_WINDOW_RMS
+
+    def prepare_slowed(self, wav_path: str, speed: float) -> str:
+        """Undo a pitch-raising speed-up by playing the query slower and lower."""
+
+        import soundfile as sf
+        from scipy.signal import resample_poly
+
+        speed = float(speed)
+        if not math.isfinite(speed) or speed <= 1:
+            raise ValueError("speed must be a finite number above 1")
+        ratio = Fraction(speed).limit_denominator(100)
+        audio, sample_rate = sf.read(wav_path, dtype="float32", always_2d=False)
+        slowed = resample_poly(
+            np.asarray(audio, dtype=np.float32), ratio.numerator, ratio.denominator
+        )
+        output_path = self.temp_dir / f"query_{uuid.uuid4().hex}.wav"
+        try:
+            sf.write(
+                output_path,
+                np.clip(slowed, -1.0, 1.0),
+                int(sample_rate),
+                subtype="PCM_16",
+            )
+        except BaseException:
+            output_path.unlink(missing_ok=True)
+            raise
         return str(output_path)
 
     def cleanup(self, path: str) -> None:

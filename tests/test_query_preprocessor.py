@@ -51,3 +51,36 @@ def test_prepare_caps_audio_at_video_duration(tmp_path: Path) -> None:
     command = calls[0]
     assert command[command.index("-t") + 1] == "133.166667"
     assert "-vn" in command
+
+
+def test_audible_window_mask_drops_digital_silence(tmp_path: Path) -> None:
+    import numpy as np
+    import soundfile as sf
+
+    rate = 8000
+    tone = 0.2 * np.sin(2 * np.pi * 440 * np.arange(2 * rate) / rate)
+    wav = tmp_path / "query.wav"
+    sf.write(wav, np.concatenate([np.zeros(2 * rate), tone]), rate, subtype="PCM_16")
+
+    mask = QueryPreprocessor(str(tmp_path / "queries")).audible_window_mask(str(wav))
+
+    # 4 s of audio gives 7 one-second windows at a half-second hop.
+    assert mask.tolist() == [False, False, False, True, True, True, True]
+
+
+def test_prepare_slowed_lengthens_audio_by_the_speed_factor(tmp_path: Path) -> None:
+    import numpy as np
+    import soundfile as sf
+
+    rate = 8000
+    wav = tmp_path / "query.wav"
+    sf.write(wav, 0.1 * np.ones(4 * rate), rate, subtype="PCM_16")
+    preprocessor = QueryPreprocessor(str(tmp_path / "queries"))
+
+    slowed = Path(preprocessor.prepare_slowed(str(wav), 1.3))
+
+    info = sf.info(slowed)
+    assert info.samplerate == rate
+    assert info.frames == round(4 * rate * 1.3)
+    preprocessor.cleanup(str(slowed))
+    assert not slowed.exists()

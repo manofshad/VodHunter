@@ -7,8 +7,9 @@ from typing import Callable, Protocol
 
 import numpy as np
 
-from search.alignment_service import AlignmentService
+from search.alignment_service import AlignmentService, unmatched_query_ranges
 from search.models import (
+    AlignmentResult,
     FingerprintCandidate,
     SearchDateRange,
     SearchExecutionMetadata,
@@ -46,6 +47,12 @@ class _FingerprintReader(Protocol):
     ) -> list[FingerprintCandidate]: ...
 
 logger = logging.getLogger("uvicorn.error")
+
+# TikTok "sped up" edits raise pitch along with tempo, which NMFP does not
+# tolerate. When the clip finds nothing, search again with it slowed back down.
+SPEED_RECOVERY_FACTORS = (1.15, 1.3)
+# Slowed retries add chances for a chance match, so they need a stronger track.
+SPEED_RECOVERY_MIN_SCORE = 0.3
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +106,17 @@ def _embedding_observation(query_embedder: QueryEmbedder) -> dict[str, object | 
     }
 
 
+def _add_duration(
+    metadata: SearchExecutionMetadata,
+    field: str,
+    started_at: float,
+) -> None:
+    """Add a recovery attempt to an execution-metadata duration total."""
+
+    elapsed = _duration_ms(time.perf_counter() - started_at) or 0
+    setattr(metadata, field, (getattr(metadata, field) or 0) + elapsed)
+
+
 def _whole_query_unmatched(query_duration_seconds: float) -> list[UnmatchedRange]:
     if query_duration_seconds <= 0:
         return []
@@ -114,6 +132,7 @@ class SearchService:
         query_embedder: QueryEmbedder,
         alignment: AlignmentService,
         top_k: int = 10,
+        speed_recovery_factors: tuple[float, ...] = SPEED_RECOVERY_FACTORS,
     ):
         self.videos = videos
         self.fingerprints = fingerprints
@@ -121,6 +140,7 @@ class SearchService:
         self.query_embedder = query_embedder
         self.alignment = alignment
         self.top_k = max(int(top_k), 1)
+        self.speed_recovery_factors = tuple(float(f) for f in speed_recovery_factors)
 
     def search_file(
         self,
@@ -158,6 +178,9 @@ class SearchService:
             started_at = time.perf_counter()
             try:
                 query_embeddings, query_timestamps = self.query_embedder.embed(prepared_wav)
+                query_embeddings, query_timestamps = self._audible_fingerprints(
+                    prepared_wav, query_embeddings, query_timestamps
+                )
             finally:
                 _record_stage_timing("fingerprint", started_at, on_stage_timing)
             metadata.embed_duration_ms = _duration_ms(time.perf_counter() - started_at)
@@ -245,6 +268,21 @@ class SearchService:
             finally:
                 _record_stage_timing("alignment", started_at, on_stage_timing)
             metadata.alignment_duration_ms = _duration_ms(time.perf_counter() - started_at)
+
+            if not alignment.found and self.speed_recovery_factors:
+                started_at = time.perf_counter()
+                try:
+                    recovered = self._recover_speed_up(
+                        prepared_wav,
+                        creator_id=creator_id,
+                        query_duration_seconds=resolved_duration,
+                        metadata=metadata,
+                        date_range=date_range,
+                    )
+                finally:
+                    _record_stage_timing("speed_recovery", started_at, on_stage_timing)
+                if recovered is not None:
+                    alignment = recovered
             metadata.segment_count = len(alignment.segments)
 
             if not alignment.found or alignment.video_id is None:
@@ -374,6 +412,90 @@ class SearchService:
         finally:
             if prepared_wav is not None:
                 self.preprocessor.cleanup(prepared_wav)
+
+    def _audible_fingerprints(
+        self,
+        wav_path: str,
+        embeddings: np.ndarray,
+        timestamps: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        mask = self.preprocessor.audible_window_mask(wav_path)
+        if len(mask) != len(timestamps):
+            return embeddings, timestamps
+        return embeddings[mask], timestamps[mask]
+
+    def _recover_speed_up(
+        self,
+        prepared_wav: str,
+        *,
+        creator_id: int,
+        query_duration_seconds: float,
+        metadata: SearchExecutionMetadata,
+        date_range: SearchDateRange | None,
+    ) -> AlignmentResult | None:
+        best: tuple[AlignmentResult, float] | None = None
+        for speed in self.speed_recovery_factors:
+            started_at = time.perf_counter()
+            slowed_wav = self.preprocessor.prepare_slowed(prepared_wav, speed)
+            try:
+                embeddings, timestamps = self.query_embedder.embed(slowed_wav)
+                embeddings, timestamps = self._audible_fingerprints(
+                    slowed_wav, embeddings, timestamps
+                )
+            finally:
+                self.preprocessor.cleanup(slowed_wav)
+            _add_duration(metadata, "embed_duration_ms", started_at)
+            if embeddings.size == 0:
+                continue
+            started_at = time.perf_counter()
+            candidates = self.fingerprints.query_fingerprint_candidates(
+                query_embeddings=embeddings,
+                query_timestamps=timestamps,
+                top_k=self.top_k,
+                creator_id=creator_id,
+                model_version=metadata.model_version,
+                preprocessing_version=metadata.preprocessing_version,
+                date_range=date_range,
+            )
+            _add_duration(metadata, "vector_query_duration_ms", started_at)
+            metadata.candidate_count = (metadata.candidate_count or 0) + len(candidates)
+            started_at = time.perf_counter()
+            result = self.alignment.align_candidates(
+                candidates,
+                query_duration_seconds=query_duration_seconds * speed,
+            )
+            _add_duration(metadata, "alignment_duration_ms", started_at)
+            if not result.found or (result.score or 0.0) < SPEED_RECOVERY_MIN_SCORE:
+                continue
+            if best is None or (result.score or 0.0) > (best[0].score or 0.0):
+                best = (result, speed)
+        if best is None:
+            return None
+
+        result, speed = best
+        logger.info(
+            "search_speed_recovery speed=%.2f video_id=%s score=%.3f",
+            speed,
+            result.video_id,
+            result.score or 0.0,
+        )
+        # VOD times are already correct; only clip times shrink back.
+        segments = [
+            replace(
+                segment,
+                query_start=segment.query_start / speed,
+                query_end=segment.query_end / speed,
+                offset_seconds=segment.vod_start - segment.query_start / speed,
+            )
+            for segment in result.segments
+        ]
+        return replace(
+            result,
+            segments=segments,
+            unmatched_ranges=unmatched_query_ranges(segments, query_duration_seconds),
+            query_duration_seconds=query_duration_seconds,
+            reason=f"{result.reason}; matched after undoing a {speed:g}x speed-up",
+        )
 
     @staticmethod
     def _duration_from_timestamps(query_timestamps: np.ndarray) -> float:
