@@ -1,5 +1,3 @@
-"""One-shot cache warmup for active creator HNSW indexes."""
-
 from __future__ import annotations
 
 import os

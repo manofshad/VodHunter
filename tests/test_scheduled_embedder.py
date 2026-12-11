@@ -47,7 +47,7 @@ def _wait_for_queue_size(scheduler: ScheduledEmbedder, expected: int) -> None:
 
 def test_live_request_runs_before_already_queued_backlog_work() -> None:
     embedder = BlockingEmbedder()
-    scheduler = ScheduledEmbedder(embedder)  # type: ignore[arg-type]
+    scheduler = ScheduledEmbedder(embedder)
     backlog = scheduler.client(priority=BACKLOG_PRIORITY, source_name="alice:backlog")
     live = scheduler.client(priority=LIVE_PRIORITY, source_name="bob:live")
     errors: list[Exception] = []
@@ -55,7 +55,7 @@ def test_live_request_runs_before_already_queued_backlog_work() -> None:
     def extract(client, path: str) -> None:
         try:
             client.extract(path)
-        except Exception as exc:  # pragma: no cover - diagnostic only
+        except Exception as exc:
             errors.append(exc)
 
     first = threading.Thread(target=extract, args=(backlog, "backlog-1.wav"))
@@ -80,7 +80,7 @@ def test_live_request_runs_before_already_queued_backlog_work() -> None:
 
 def test_failed_request_does_not_stop_the_shared_consumer() -> None:
     embedder = BlockingEmbedder()
-    scheduler = ScheduledEmbedder(embedder)  # type: ignore[arg-type]
+    scheduler = ScheduledEmbedder(embedder)
     client = scheduler.client(priority=LIVE_PRIORITY, source_name="alice:live")
 
     try:
@@ -88,7 +88,7 @@ def test_failed_request_does_not_stop_the_shared_consumer() -> None:
             client.extract("bad.wav")
         except RuntimeError as exc:
             assert str(exc) == "bad inference"
-        else:  # pragma: no cover
+        else:
             raise AssertionError("expected inference failure")
 
         result = client.extract("good.wav", offset_seconds=12.5)

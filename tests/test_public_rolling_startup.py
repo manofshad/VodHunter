@@ -32,7 +32,6 @@ class TestPublicRollingStartup(unittest.TestCase):
                 command.write_text("#!/bin/sh\n" + body)
                 command.chmod(0o755)
 
-            # Redirect container-only paths into the isolated test directory.
             script = (ROOT_DIR / "docker/public-rolling/entrypoint.sh").read_text()
             script = script.replace("/etc/nginx/templates/default.conf.template", str(template)).replace(
                 "/etc/nginx/conf.d/default.conf", str(root / "nginx.conf")

@@ -50,10 +50,7 @@ class _FingerprintReader(Protocol):
 
 logger = logging.getLogger("uvicorn.error")
 
-# TikTok "sped up" edits raise pitch along with tempo, which NMFP does not
-# tolerate. When the clip finds nothing, search again with it slowed back down.
 SPEED_RECOVERY_FACTORS = (1.15, 1.3)
-# Slowed retries add chances for a chance match, so they need a stronger track.
 SPEED_RECOVERY_MIN_SCORE = 0.3
 
 
@@ -80,8 +77,6 @@ def _record_stage_timing(
 
 
 def _embedding_observation(query_embedder: QueryEmbedder) -> dict[str, object | None]:
-    """Read timing and identity from the local NMFP extraction result."""
-
     extraction = query_embedder.last_result
     if extraction is None:
         return {
@@ -113,8 +108,6 @@ def _add_duration(
     field: str,
     started_at: float,
 ) -> None:
-    """Add a recovery attempt to an execution-metadata duration total."""
-
     elapsed = _duration_ms(time.perf_counter() - started_at) or 0
     setattr(metadata, field, (getattr(metadata, field) or 0) + elapsed)
 
@@ -466,7 +459,6 @@ class SearchService:
             result.video_id,
             result.score or 0.0,
         )
-        # VOD times are already correct; only clip times shrink back.
         segments = [
             replace(
                 segment,

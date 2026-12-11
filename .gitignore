@@ -1,13 +1,10 @@
-# OS
 .DS_Store
 Thumbs.db
 
-# Secrets / local env
 .env
 .env.*
 !.env.example
 
-# Python
 __pycache__/
 *.py[cod]
 *.pyo
@@ -27,7 +24,6 @@ dist/
 venv/
 env/
 
-# JS/Web
 node_modules/
 web/node_modules/
 npm-debug.log*
@@ -42,24 +38,20 @@ dist/
 web/dist/
 web/.vite/
 
-# IDE / editor
 .idea/
 .vscode/
 *.swp
 *.swo
 .worktrees/
 
-# Project runtime artifacts
 logs/
 tmp/
 *.log
 *.pid
 
-# Project data artifacts (generated at runtime)
 data/
 temp_live_chunks/
 
-# Local documentation, experiments, and notebooks
 docs/
 experiments/
 notebooks/
@@ -69,7 +61,6 @@ notebooks/
 !/README.md
 PRD.md
 
-# Temporary work and backup files
 temp/
 .tmp/
 scratch/

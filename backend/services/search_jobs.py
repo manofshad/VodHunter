@@ -369,7 +369,4 @@ class SearchJobService:
         try:
             observe_terminal_search(**kwargs)
         except Exception:
-            # Telemetry must never turn a successfully persisted search into a
-            # second application failure. The ordinary Uvicorn logger retains
-            # the failure for local diagnosis.
             logger.exception("Unable to emit search observability event")

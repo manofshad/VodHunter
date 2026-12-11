@@ -37,7 +37,7 @@ class BackfillResult:
 
 
 class FreshNMFPReindexPreconditionError(RuntimeError):
-    """Raised when a guarded fresh reindex is attempted on an unprepared database."""
+    pass
 
 
 def _get_existing_video_status(
@@ -75,15 +75,6 @@ def _validate_fresh_nmfp_reindex(
     ingest_states: object,
     vods: list[dict[str, object]],
 ) -> None:
-    """Fail closed unless the schema migration prepared every retained VOD.
-
-    The NMFP schema migration deletes incompatible fingerprints/cursors and marks
-    active videos ``reindex_requested``. This preflight makes the first backfill
-    after that migration explicit: it must not skip a legacy searchable row or
-    resume an ambiguous ``indexing`` cursor. Deleted videos remain intentionally
-    excluded, and VODs not yet present in the database are safe to ingest.
-    """
-
     problems: list[str] = []
     for vod in vods:
         vod_id = str(vod.get("id") or "").strip() or "<missing>"

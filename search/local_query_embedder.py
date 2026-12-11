@@ -17,8 +17,6 @@ def _duration_ms(seconds: float) -> int:
 
 
 class LocalQueryEmbedder:
-    """FIFO adapter that gives one resident NMFP model a single consumer."""
-
     def __init__(self, embedder: Embedder):
         self.embedder = embedder
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="nmfp-query")

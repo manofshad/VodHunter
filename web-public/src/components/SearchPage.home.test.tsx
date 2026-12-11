@@ -49,7 +49,6 @@ describe("VodHunter home link", () => {
 
       const logo = screen.getByRole("link", { name: "VodHunter" });
       expect(logo.getAttribute("href")).toBe("/");
-      // jsdom cannot navigate; follow the link by remounting at its destination.
       logo.addEventListener("click", (event) => event.preventDefault());
       fireEvent.click(logo);
       expect(window.localStorage.getItem("vodhunter-public-active-search")).toBeNull();

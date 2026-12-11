@@ -16,15 +16,12 @@ class MediaDurationError(Exception):
 
 @dataclass(frozen=True)
 class MediaDurations:
-    """Durations reported by the individual media streams and container."""
-
     video_seconds: float | None = None
     audio_seconds: float | None = None
     format_seconds: float | None = None
 
     @property
     def presentation_seconds(self) -> float:
-        """Return the duration the user sees/hears as the clip length."""
         for duration in (self.video_seconds, self.audio_seconds, self.format_seconds):
             if duration is not None:
                 return duration
@@ -62,8 +59,6 @@ def probe_media_durations(path: str) -> MediaDurations:
     except json.JSONDecodeError as exc:
         raise MediaDurationError("Could not determine input media duration") from exc
 
-    # Keep accepting the old scalar ffprobe output for callers/tests that provide
-    # a custom ffprobe wrapper. It represents the container duration.
     if isinstance(payload, (int, float)):
         format_seconds = _positive_duration(payload)
         if format_seconds is None:
@@ -106,7 +101,6 @@ def probe_media_durations(path: str) -> MediaDurations:
 
 
 def probe_media_duration_seconds(path: str) -> float:
-    """Return video duration, falling back to audio/container duration."""
     return probe_media_durations(path).presentation_seconds
 
 

@@ -1,5 +1,3 @@
-"""Persistence operations for creators, videos, and video lifecycle state."""
-
 from __future__ import annotations
 
 from datetime import datetime
@@ -16,8 +14,6 @@ from storage.records import SearchableStreamer, VideoRecord, VideoStatus, VodIng
 
 
 class VideoRepository:
-    """Read and mutate creator/video records."""
-
     def __init__(self, database: PostgresDatabase) -> None:
         self.database = database
 
@@ -445,8 +441,6 @@ class VideoRepository:
         return self._video_from_row(row, with_creator=True)
 
     def list_searchable_streamers(self) -> list[SearchableStreamer]:
-        # Both limits preserve correlated probes instead of allowing PostgreSQL
-        # to flatten them into a join over every fingerprint and embedding.
         with self.database.connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(

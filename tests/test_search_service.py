@@ -409,7 +409,6 @@ def test_unmatched_clip_is_retried_slowed_down_and_reported_in_clip_time() -> No
     assert "speed_recovery" in stage_timings
     assert execution.metadata.segment_count == 1
     assert result.segments[0].offset_seconds == result.segments[0].vod_start - result.segments[0].query_start
-    # One candidate per pass: the original search and both slowed retries.
     assert execution.metadata.candidate_count == 3
 
 

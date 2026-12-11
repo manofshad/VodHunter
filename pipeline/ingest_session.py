@@ -40,9 +40,6 @@ class IngestSession:
         self._running = False
 
     def run(self) -> None:
-        """
-        Main ingest loop.
-        """
         self._running = True
 
         try:
@@ -92,7 +89,6 @@ class IngestSession:
                         extraction.preprocessing_version,
                     )
                 else:
-                    # Structural compatibility for simple test doubles.
                     embeddings, timestamps = self.embedder.embed(
                         audio_path=chunk.audio_path,
                         offset_seconds=chunk.offset_seconds,
@@ -120,7 +116,4 @@ class IngestSession:
             self.source.stop()
 
     def stop(self) -> None:
-        """
-        Request a clean stop.
-        """
         self._running = False

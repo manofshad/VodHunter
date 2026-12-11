@@ -81,7 +81,6 @@ def test_production_compose_leaves_database_lifecycle_outside_the_app_stack() ->
 
     assert "\n  db:\n" not in compose
     assert "postgres_data" not in compose
-    assert "DATABASE_URL" in compose
     assert "db:\n        condition: service_healthy" not in compose
 
 

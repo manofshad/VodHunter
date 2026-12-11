@@ -88,8 +88,6 @@ def run_with_retries(
     retry_base_delay_seconds: float = RETRY_BASE_DELAY_SECONDS,
     retry_max_delay_seconds: float = RETRY_MAX_DELAY_SECONDS,
 ) -> VodRetentionResult | None:
-    """Run one scheduled pass with bounded exponential retry delays."""
-
     stop_requested = should_stop or (lambda: False)
     normalized_max_attempts = max(int(max_attempts), 1)
     normalized_base_delay = max(float(retry_base_delay_seconds), 0.0)

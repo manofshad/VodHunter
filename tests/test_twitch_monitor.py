@@ -380,7 +380,7 @@ class TestTwitchMonitor:
                 return {"stableronaldo"}
 
         base = BatchMonitor()
-        monitor = CachedMultiStreamerTwitchMonitor(  # type: ignore[arg-type]
+        monitor = CachedMultiStreamerTwitchMonitor(
             base,
             ["jasontheween", "stableronaldo"],
             cache_seconds=60,

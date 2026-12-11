@@ -1,5 +1,3 @@
-"""Priority scheduling for callers sharing one process-resident embedder."""
-
 from __future__ import annotations
 
 import itertools
@@ -32,8 +30,6 @@ class _InferenceRequest:
 
 
 class ScheduledEmbedder:
-    """Run extraction requests from many sessions through one FIFO consumer."""
-
     def __init__(self, embedder: Embedder):
         self.embedder = embedder
         self._queue: PriorityQueue[_InferenceRequest] = PriorityQueue()
@@ -130,8 +126,6 @@ class ScheduledEmbedder:
 
 
 class ScheduledEmbedderClient:
-    """Embedder-compatible view with a fixed scheduling priority."""
-
     def __init__(
         self,
         *,

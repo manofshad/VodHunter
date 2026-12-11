@@ -1,5 +1,3 @@
-"""Persistence operations for asynchronous public search jobs."""
-
 from __future__ import annotations
 
 import json
@@ -21,8 +19,6 @@ from storage.video_repository import VideoRepository
 
 
 class SearchJobRepository:
-    """Store job state and lossless search-result payloads."""
-
     def __init__(self, database: PostgresDatabase, videos: VideoRepository) -> None:
         self.database = database
         self.videos = videos
@@ -338,8 +334,6 @@ class SearchJobRepository:
             if result_payload is not None:
                 result = self._deserialize_search_result(result_payload)
             else:
-                # Preserve read access to jobs written before result_payload
-                # was introduced. New jobs always use the lossless JSONB path.
                 result = SearchResult(
                     found=bool(found_match),
                     streamer=str(streamer) if streamer else None,
@@ -452,7 +446,7 @@ class SearchJobRepository:
             payload = to_dict()
         elif is_dataclass(result):
             payload = asdict(result)
-        else:  # pragma: no cover - SearchResult is a dataclass in production
+        else:
             payload = dict(vars(result))
         return json.dumps(payload, separators=(",", ":"), sort_keys=True)
 

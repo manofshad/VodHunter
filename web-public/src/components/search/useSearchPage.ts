@@ -206,8 +206,6 @@ export function useSearchPage(): SearchPageState {
   useEffect(() => {
     const sharedSearch = parseSharedSearchLocation(window.location);
     if (sharedSearch.kind !== "none") {
-      // A share link is explicit navigation and must never resume a different,
-      // older search saved by this browser.
       clearActiveSearch();
       if (sharedSearch.kind === "invalid") {
         setRequestError("This VodHunter search link is invalid.");

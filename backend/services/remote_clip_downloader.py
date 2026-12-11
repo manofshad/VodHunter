@@ -482,7 +482,6 @@ class RemoteClipDownloader:
         if not matches:
             raise DownloadError("Downloaded file was not created")
 
-        # yt-dlp may create multiple side files in some cases; use the largest media file.
         downloaded_path = max(matches, key=lambda path: os.path.getsize(path))
         size_bytes = os.path.getsize(downloaded_path)
         if size_bytes <= 0:

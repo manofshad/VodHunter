@@ -17,8 +17,6 @@ from search.models import (
 
 @dataclass(frozen=True)
 class AlignmentConfig:
-    """Tunable rules for turning ranked NMFP neighbors into cut-aware tracks."""
-
     top_k: int = 10
     fingerprint_hop_seconds: float = NMFP_HOP_SECONDS
     offset_bin_seconds: float = 0.5
@@ -151,8 +149,6 @@ def _segment_from_run(
     mean_reciprocal_rank = float(np.mean(reciprocal_ranks))
     top_rank = sum(candidate.rank == 0 for candidate in refined)
 
-    # API confidence stays bounded. The separate ranking score intentionally
-    # grows with support and is used only to choose among supported tracks.
     confidence = max(
         0.0,
         min(1.0, density * mean_similarity * mean_reciprocal_rank),
@@ -271,8 +267,6 @@ def build_alignment_segments(
     candidates: Iterable[FingerprintCandidate],
     config: AlignmentConfig,
 ) -> list[SearchSegment]:
-    """Build non-overlapping, supported tracks scoped by video and offset."""
-
     proposed = [
         segment
         for run in _candidate_runs(candidates, config)
@@ -282,9 +276,6 @@ def build_alignment_segments(
     return _merge_segments(_deduplicate_segments(scored, config), config)
 
 
-# Jump-cut edits keep 1-3 second excerpts, so no single excerpt reaches the
-# ordinary support and duration minimums. Consecutive excerpts from one VOD
-# still advance through it, which unrelated audio rarely does.
 _JUMP_CUT_RUN_SUPPORT = 3
 _JUMP_CUT_RUN_DENSITY = 0.6
 _JUMP_CUT_RUN_SCORE = 0.25
@@ -297,7 +288,6 @@ _JUMP_CUT_MIN_COVERAGE_SECONDS = 4.0
 def _chains_into(left: SearchSegment, right: SearchSegment, hop: float) -> bool:
     query_gap = right.query_start - left.query_end
     vod_gap = right.vod_start - left.vod_end
-    # Chained excerpts never share clip windows, so no fingerprint counts twice.
     return -1e-6 <= query_gap <= _JUMP_CUT_MAX_QUERY_GAP_SECONDS and -hop <= vod_gap <= _JUMP_CUT_MAX_VOD_GAP_SECONDS
 
 
@@ -305,8 +295,6 @@ def build_jump_cut_segments(
     candidates: Iterable[FingerprintCandidate],
     config: AlignmentConfig,
 ) -> list[SearchSegment]:
-    """Recover a match from short excerpts that advance through one VOD."""
-
     hop = config.fingerprint_hop_seconds
     excerpt_config = replace(
         config,
@@ -332,8 +320,6 @@ def build_jump_cut_segments(
     best_value = 0.0
     best_chain: list[SearchSegment] = []
     for video_excerpts in by_video.values():
-        # Every offset hypothesis reaches the chain search; a stronger
-        # overlapping excerpt elsewhere must not erase the true chain's evidence.
         video_excerpts.sort(key=lambda segment: (segment.query_start, segment.vod_start))
         found = _best_qualifying_chain(video_excerpts, hop)
         if found is not None and found[0] > best_value:
@@ -345,17 +331,8 @@ def _best_qualifying_chain(
     excerpts: list[SearchSegment],
     hop: float,
 ) -> tuple[float, list[SearchSegment]] | None:
-    """Return the heaviest chain meeting every jump-cut requirement.
-
-    Weight alone cannot rank partial chains: a heavier chain can carry fewer
-    fingerprints. Each state therefore records the excerpt count, support and
-    coverage, capped at their minimums, and keeps the heaviest chain per state.
-    Future transitions depend only on that capped state, so this is exact.
-    """
-
     min_coverage_hops = math.ceil(_JUMP_CUT_MIN_COVERAGE_SECONDS / hop - 1e-6)
     qualified = (2, _JUMP_CUT_MIN_SUPPORT, min_coverage_hops)
-    # states[index][(count, support, coverage)] = (weight, previous index, previous state)
     states: list[dict[tuple[int, int, int], tuple[float, int, tuple[int, int, int] | None]]] = []
     best: tuple[float, int] | None = None
     for right_index, right in enumerate(excerpts):
@@ -432,8 +409,6 @@ class AlignmentService:
         *,
         query_duration_seconds: float,
     ) -> AlignmentResult:
-        """Align ranked NMFP candidates into multiple cut-aware VOD segments."""
-
         if not math.isfinite(query_duration_seconds) or query_duration_seconds < 0:
             raise ValueError("query_duration_seconds must be finite and non-negative")
 

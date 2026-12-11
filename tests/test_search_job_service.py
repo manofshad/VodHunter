@@ -22,7 +22,7 @@ class InlineExecutor:
         future = Future()
         try:
             future.set_result(fn(*args, **kwargs))
-        except Exception as exc:  # pragma: no cover - surfaced through future result if needed
+        except Exception as exc:
             future.set_exception(exc)
         return future
 

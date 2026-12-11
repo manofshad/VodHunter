@@ -541,7 +541,6 @@ def test_public_search_job_endpoint_returns_404_for_unknown_job() -> None:
 def test_search_reads_require_an_exact_bearer_capability(authorization) -> None:
     app, client = build_client(create_public_app)
 
-    # Invalid credentials must be rejected before a service lookup.
     def unexpected_lookup(token):
         raise AssertionError("Invalid credential reached search lookup")
 

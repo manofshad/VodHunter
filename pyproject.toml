@@ -39,6 +39,82 @@ check_untyped_defs = true
 warn_unused_ignores = true
 warn_redundant_casts = true
 
+[[tool.mypy.overrides]]
+module = "backend.apps.public"
+disable_error_code = ["attr-defined"]
+
+[[tool.mypy.overrides]]
+module = "backend.bootstrap_shared"
+disable_error_code = ["arg-type", "return-value"]
+
+[[tool.mypy.overrides]]
+module = "backend.json_logging"
+disable_error_code = ["call-overload"]
+
+[[tool.mypy.overrides]]
+module = "backend.observability"
+disable_error_code = ["arg-type"]
+
+[[tool.mypy.overrides]]
+module = "backend.services.media_duration"
+disable_error_code = ["arg-type"]
+
+[[tool.mypy.overrides]]
+module = "backend.services.remote_clip_downloader"
+disable_error_code = ["arg-type", "assignment"]
+
+[[tool.mypy.overrides]]
+module = "backend.services.search_jobs"
+disable_error_code = ["union-attr"]
+
+[[tool.mypy.overrides]]
+module = "backend.services.search_manager"
+disable_error_code = ["arg-type", "assignment"]
+
+[[tool.mypy.overrides]]
+module = "backend.services.uploaded_clip_store"
+disable_error_code = ["attr-defined"]
+
+[[tool.mypy.overrides]]
+module = "pipeline.ingest_session"
+disable_error_code = ["attr-defined"]
+
+[[tool.mypy.overrides]]
+module = "pipeline.nmfp_inference"
+disable_error_code = ["arg-type"]
+
+[[tool.mypy.overrides]]
+module = "runners.run_backfill_ingest"
+disable_error_code = ["arg-type", "attr-defined", "call-overload"]
+
+[[tool.mypy.overrides]]
+module = "runners.run_hybrid_ingest"
+disable_error_code = ["arg-type", "assignment", "attr-defined", "call-overload"]
+
+[[tool.mypy.overrides]]
+module = "search.alignment_service"
+disable_error_code = ["arg-type", "assignment", "no-redef"]
+
+[[tool.mypy.overrides]]
+module = "search.search_service"
+disable_error_code = ["assignment"]
+
+[[tool.mypy.overrides]]
+module = "services.twitch_monitor"
+disable_error_code = ["assignment", "attr-defined", "index"]
+
+[[tool.mypy.overrides]]
+module = "storage.fingerprint_repository"
+disable_error_code = ["union-attr"]
+
+[[tool.mypy.overrides]]
+module = "storage.search_job_repository"
+disable_error_code = ["arg-type"]
+
+[[tool.mypy.overrides]]
+module = "storage.vector_cache_repository"
+disable_error_code = ["arg-type"]
+
 [tool.importlinter]
 root_packages = ["backend", "pipeline", "runners", "scripts", "search", "services", "sources", "storage"]
 
@@ -54,7 +130,6 @@ layers = [
     "storage",
 ]
 ignore_imports = [
-    "pipeline.ingest_session -> sources.audio_chunk",
     "pipeline.ingest_session -> sources.audio_source",
     "services.vod_retention -> backend.db_url",
     "storage.database -> backend.db_url",

@@ -15,8 +15,6 @@ from typing import Any
 
 
 class TwitchRequestError(RuntimeError):
-    """A request failure safe to include in worker diagnostics."""
-
     def __init__(
         self,
         *,
@@ -470,8 +468,6 @@ class TwitchMonitor:
 
 
 class CachedMultiStreamerTwitchMonitor:
-    """Share one batched live-status result across streamer controllers."""
-
     def __init__(
         self,
         monitor: TwitchMonitor,

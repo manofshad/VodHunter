@@ -243,7 +243,7 @@ def test_schema_readiness_requires_partitioned_embedding_parent() -> None:
             return ("r",)
         return original_fetchone()
 
-    cursor.fetchone = fetchone  # type: ignore[method-assign]
+    cursor.fetchone = fetchone
 
     with pytest.raises(RuntimeError, match="not LIST-partitioned"):
         database.ensure_schema_ready()
@@ -276,8 +276,6 @@ def test_complete_search_job_persists_lossless_result_payload_and_metrics() -> N
         matched_timestamp_seconds=100,
         score=0.91,
     )
-    # Newer metadata fields are added by the production search-model wave. Set
-    # them dynamically so this storage test remains compatible during rollout.
     metadata.model_version = DEFAULT_NMFP_MODEL_VERSION
     metadata.preprocessing_version = DEFAULT_NMFP_PREPROCESSING_VERSION
     metadata.model_startup_duration_ms = 1200

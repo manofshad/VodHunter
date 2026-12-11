@@ -1166,8 +1166,8 @@ class TestRunHybridIngest:
 
         result = run_multi_streamer_ingest(
             ["JasonTheWeen", "stableronaldo"],
-            monitor=monitor,  # type: ignore[arg-type]
-            build_storage=lambda: repositories,  # type: ignore[arg-type]
+            monitor=monitor,
+            build_storage=lambda: repositories,
             build_ingest=lambda: {"embedder": embedder},
             controller=controller,
             out=lambda _: None,
@@ -1177,15 +1177,12 @@ class TestRunHybridIngest:
         assert result.streamers == ("jasontheween", "stableronaldo")
         assert set(result.results) == {"jasontheween", "stableronaldo"}
         assert embedder.load_calls == 1
-        schedulers = {
-            state["live_embedder"].scheduler  # type: ignore[union-attr]
-            for state in seen.values()
-        }
+        schedulers = {state["live_embedder"].scheduler for state in seen.values()}
         assert len(schedulers) == 1
         for state in seen.values():
             assert state["embedder"] is embedder
-            assert state["live_embedder"].priority == LIVE_PRIORITY  # type: ignore[union-attr]
-            assert state["backlog_embedder"].priority == BACKLOG_PRIORITY  # type: ignore[union-attr]
+            assert state["live_embedder"].priority == LIVE_PRIORITY
+            assert state["backlog_embedder"].priority == BACKLOG_PRIORITY
 
     def test_archive_dns_failure_recovers_while_other_streamer_keeps_polling(self) -> None:
         class Embedder:

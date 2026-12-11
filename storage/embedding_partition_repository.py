@@ -1,13 +1,9 @@
-"""Provision creator-scoped partitions for fingerprint embeddings."""
-
 from __future__ import annotations
 
 from storage.database import PostgresDatabase
 
 
 class EmbeddingPartitionRepository:
-    """Create the LIST partition and HNSW index for one approved creator."""
-
     def __init__(self, database: PostgresDatabase) -> None:
         self.database = database
 

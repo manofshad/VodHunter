@@ -1,5 +1,3 @@
-"""PostgreSQL connection and schema boundary for application storage."""
-
 from __future__ import annotations
 
 import math
@@ -13,13 +11,6 @@ from pipeline.nmfp_inference import (
 
 
 class PostgresDatabase:
-    """Own connection setup and the schema contract shared by repositories.
-
-    Repositories intentionally open short-lived connections through this
-    object.  Keeping connection registration and startup validation here means
-    the SQL repositories only own their domain queries.
-    """
-
     def __init__(
         self,
         database_url: str,
@@ -58,24 +49,20 @@ class PostgresDatabase:
             raise ValueError("preprocessing_version is required")
 
         try:
-            import psycopg  # type: ignore
-            from pgvector.psycopg import register_vector  # type: ignore
-        except Exception as exc:  # pragma: no cover
+            import psycopg
+            from pgvector.psycopg import register_vector
+        except Exception as exc:
             raise RuntimeError("Postgres storage requires psycopg and pgvector to be installed") from exc
 
         self._psycopg = psycopg
         self._register_vector = register_vector
 
     def connect(self):
-        """Open a registered psycopg connection for one repository operation."""
-
         connection = self._psycopg.connect(self.database_url)
         self._register_vector(connection)
         return connection
 
     def ensure_schema_ready(self) -> None:
-        """Fail closed when migrations or the NMFP index contract are missing."""
-
         with self.connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(

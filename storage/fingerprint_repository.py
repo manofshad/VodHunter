@@ -1,5 +1,3 @@
-"""Persistence operations for NMFP fingerprints and embeddings."""
-
 from __future__ import annotations
 
 import logging
@@ -24,8 +22,6 @@ DEFAULT_NMFP_PREPROCESSING_VERSION = NMFP_PREPROCESSING_VERSION
 
 
 class FingerprintRepository:
-    """Store and search the fingerprint index for one PostgreSQL database."""
-
     def __init__(self, database: PostgresDatabase) -> None:
         self.database = database
 
@@ -161,8 +157,6 @@ class FingerprintRepository:
         preprocessing_version: str | None = None,
         date_range: SearchDateRange | None = None,
     ) -> list[FingerprintCandidate]:
-        """Return ranked, timeline-aware candidates for every query fingerprint."""
-
         if query_embeddings.size == 0:
             return []
         if query_embeddings.ndim != 2 or query_embeddings.shape[1] != self.vector_dim:

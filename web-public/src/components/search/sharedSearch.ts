@@ -11,8 +11,6 @@ export function parseSharedSearchLocation(
     return { kind: "none" };
   }
 
-  // A fragment never reaches web servers or travels in a Referer header.
-  // Reject numbered links rather than upgrading them into access capabilities.
   const searchToken = location.hash.slice(1);
   if (location.search || !isSearchToken(searchToken)) {
     return { kind: "invalid" };

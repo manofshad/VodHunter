@@ -68,8 +68,6 @@ def segment_audio_windows(
     window_seconds: float = NMFP_WINDOW_SECONDS,
     hop_seconds: float = NMFP_HOP_SECONDS,
 ) -> np.ndarray:
-    """Segment mono audio exactly like NMFP inference, discarding a short tail."""
-
     values = np.asarray(audio, dtype=np.float32)
     if values.ndim != 1:
         raise ValueError("NMFP audio must be mono")
@@ -89,8 +87,6 @@ def segment_audio_windows(
 
 
 class _UpstreamNMFPBackend:
-    """Persistent adapter around the pinned upstream TensorFlow model."""
-
     def __init__(self, repository_path: Path, model_config_path: Path):
         if not repository_path.exists():
             raise NMFPConfigurationError(f"NMFP repository does not exist: {repository_path}")
@@ -114,7 +110,7 @@ class _UpstreamNMFPBackend:
                 get_fingerprinter,
             )
             from nmfp.utils import load_config
-        except Exception as exc:  # pragma: no cover - depends on production runtime
+        except Exception as exc:
             raise NMFPConfigurationError(
                 "NMFP runtime requires TensorFlow 2.13, Essentia, and the pinned neural-music-fp source"
             ) from exc
@@ -144,9 +140,6 @@ class _UpstreamNMFPBackend:
             reduce_retracing=True,
         )
 
-        # Build/restore all deferred variables during the measured cold-start
-        # phase. Calling a second batch shape forces TensorFlow to create its
-        # relaxed-shape graph now instead of retracing on the first real clip.
         warm_audio = np.zeros(NMFP_SAMPLE_RATE, dtype=np.float32)
         warm_mel = self.preprocess(warm_audio)
         warm_embedding = self.infer(warm_mel, batch_size=1)
@@ -215,8 +208,6 @@ BackendFactory = Callable[[Path, Path], _InferenceBackend]
 
 
 class NMFPFingerprinter:
-    """Thread-safe, lazy, process-persistent NMFP fingerprint extractor."""
-
     model_version = NMFP_MODEL_VERSION
     preprocessing_version = NMFP_PREPROCESSING_VERSION
     embedding_dim = NMFP_EMBEDDING_DIM
@@ -244,9 +235,6 @@ class NMFPFingerprinter:
         self._backend_factory = backend_factory or _UpstreamNMFPBackend
         self._backend: _InferenceBackend | None = None
         self._load_lock = Lock()
-        # The upstream mel-spectrogram layer and TensorFlow model are both
-        # process-persistent objects. Treat feature extraction plus inference
-        # as one critical section so callers can safely share one model.
         self._extraction_lock = Lock()
 
     @property
@@ -254,8 +242,6 @@ class NMFPFingerprinter:
         return self._backend is not None
 
     def load(self) -> int:
-        """Load, restore, and warm the pinned model, returning startup milliseconds."""
-
         _backend, _cold_start, load_ms = self._ensure_loaded()
         return load_ms
 
@@ -395,7 +381,7 @@ class NMFPFingerprinter:
 def _read_wav(source: str | Path | BytesIO) -> tuple[np.ndarray, int]:
     try:
         import soundfile as sf
-    except ImportError as exc:  # pragma: no cover - production dependency failure
+    except ImportError as exc:
         raise NMFPConfigurationError("soundfile is required for NMFP WAV input") from exc
     audio, sample_rate = sf.read(source, dtype="float32", always_2d=False)
     return np.asarray(audio, dtype=np.float32), int(sample_rate)
@@ -406,8 +392,6 @@ def _duration_ms(seconds: float) -> int:
 
 
 def _read_repository_commit(repository_path: Path) -> str | None:
-    """Read the checkout identity without launching a per-request git process."""
-
     git_dir = repository_path / ".git"
     if git_dir.is_file():
         value = git_dir.read_text(encoding="utf-8").strip()
@@ -435,8 +419,6 @@ def _read_repository_commit(repository_path: Path) -> str | None:
 
 
 def model_artifact_identity() -> str:
-    """Stable non-secret identity suitable for health checks and logs."""
-
     value = (
         f"{NMFP_MODEL_VERSION}|{NMFP_PREPROCESSING_VERSION}|"
         f"dim={NMFP_EMBEDDING_DIM}|archive-md5={NMFP_MODEL_ARCHIVE_MD5}"

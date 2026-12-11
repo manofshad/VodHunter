@@ -73,9 +73,7 @@ class FakeDatabase:
 def test_prewarm_discovers_active_indexes_and_fingerprint_primary_key() -> None:
     cursor = FakeCursor()
     reported = []
-    results = prewarm_vector_indexes(  # type: ignore[arg-type]
-        FakeDatabase(cursor), on_result=reported.append
-    )
+    results = prewarm_vector_indexes(FakeDatabase(cursor), on_result=reported.append)
 
     assert [result.relation_name for result in results] == [
         "fingerprint_embeddings_creator_1_hnsw_cos",
@@ -95,7 +93,7 @@ def test_prewarm_discovers_active_indexes_and_fingerprint_primary_key() -> None:
 def test_missing_active_index_stops_before_any_prewarm() -> None:
     cursor = FakeCursor(missing_index=True)
     with pytest.raises(RuntimeError, match="fingerprint_embeddings_creator_35"):
-        prewarm_vector_indexes(FakeDatabase(cursor))  # type: ignore[arg-type]
+        prewarm_vector_indexes(FakeDatabase(cursor))
     assert not any("pg_prewarm" in sql for sql, _ in cursor.executed)
 
 

@@ -1,5 +1,3 @@
-"""Provision a Twitch creator and its embedding partition."""
-
 from __future__ import annotations
 
 import argparse

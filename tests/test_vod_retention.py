@@ -51,13 +51,13 @@ class FakeDatabase:
         }
 
     def restore(self, snapshot: dict[str, object]) -> None:
-        self.videos = snapshot["videos"]  # type: ignore[assignment]
-        self.fingerprints = snapshot["fingerprints"]  # type: ignore[assignment]
-        self.embeddings = snapshot["embeddings"]  # type: ignore[assignment]
-        self.ingest_state_video_ids = snapshot["ingest_state_video_ids"]  # type: ignore[assignment]
-        self.search_requests = snapshot["search_requests"]  # type: ignore[assignment]
-        self.creators = snapshot["creators"]  # type: ignore[assignment]
-        self.index_metadata = snapshot["index_metadata"]  # type: ignore[assignment]
+        self.videos = snapshot["videos"]
+        self.fingerprints = snapshot["fingerprints"]
+        self.embeddings = snapshot["embeddings"]
+        self.ingest_state_video_ids = snapshot["ingest_state_video_ids"]
+        self.search_requests = snapshot["search_requests"]
+        self.creators = snapshot["creators"]
+        self.index_metadata = snapshot["index_metadata"]
 
 
 class FakeConnection:
@@ -235,11 +235,11 @@ def test_purges_only_strictly_older_non_active_vods_and_preserves_unrelated_rows
 
     assert result == VodRetentionResult(retention_days=30, deleted_video_ids=(1,))
     assert 1 not in database.videos
-    assert 2 in database.videos  # newer
-    assert 3 in database.videos  # exact boundary: strict '<'
-    assert 4 in database.videos  # NULL dates are never eligible
-    assert 5 in database.videos  # active status is protected
-    assert 6 in database.videos  # active ingest state is protected
+    assert 2 in database.videos
+    assert 3 in database.videos
+    assert 4 in database.videos
+    assert 5 in database.videos
+    assert 6 in database.videos
     assert database.fingerprints == {
         105: {"video_id": 5},
         106: {"video_id": 6},

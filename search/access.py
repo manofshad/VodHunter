@@ -1,5 +1,3 @@
-"""Bearer capabilities for anonymous searches; database IDs stay internal."""
-
 import hashlib
 import re
 import secrets

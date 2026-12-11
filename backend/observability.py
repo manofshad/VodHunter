@@ -1,11 +1,3 @@
-"""Search metrics and terminal events.
-
-The public search worker is asynchronous, so the job service is the only
-place that can reliably associate a completed or failed operation with its
-``search_id``.  This module keeps the exported metric surface small and
-emits one JSON event for each terminal search state.
-"""
-
 from __future__ import annotations
 
 import json
@@ -48,13 +40,6 @@ SEARCH_FAILURES_TOTAL = Counter(
 
 
 def _build_event_logger() -> logging.Logger:
-    """Create a logger whose message is a raw JSON line.
-
-    Uvicorn's error logger prefixes messages with a level marker.  A separate
-    non-propagating logger keeps the search event parseable by Alloy's JSON
-    stage while leaving the existing diagnostic logs unchanged.
-    """
-
     logger = logging.getLogger("vodhunter.search_event")
     logger.setLevel(logging.INFO)
     logger.propagate = False
@@ -69,8 +54,6 @@ _SEARCH_EVENT_LOGGER = _build_event_logger()
 
 
 def metrics_response() -> tuple[bytes, str]:
-    """Return the current Prometheus exposition payload and content type."""
-
     return generate_latest(), CONTENT_TYPE_LATEST
 
 
@@ -111,8 +94,6 @@ def observe_terminal_search(
     error_code: str | None = None,
     http_status: int | None = None,
 ) -> None:
-    """Record one terminal search observation and emit its JSON event."""
-
     normalized_outcome = outcome if outcome in _SEARCH_OUTCOMES else "error"
     SEARCHES_TOTAL.labels(outcome=normalized_outcome).inc()
     if total_duration_ms is not None:

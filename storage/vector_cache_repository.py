@@ -1,5 +1,3 @@
-"""Discover and warm the HNSW indexes used by active embedding partitions."""
-
 from __future__ import annotations
 
 import time
@@ -88,8 +86,6 @@ def prewarm_vector_indexes(
     *,
     on_result: Callable[[PrewarmResult], None] | None = None,
 ) -> list[PrewarmResult]:
-    """Warm active partition indexes and the fingerprint lookup index once."""
-
     results: list[PrewarmResult] = []
     with database.connect() as connection:
         with connection.cursor() as cursor:

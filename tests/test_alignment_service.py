@@ -186,8 +186,6 @@ def test_support_duration_density_and_gap_thresholds_reject_weak_tracks() -> Non
 
 
 def _jump_cut_edit(offset_steps: list[float], *, video_ids: list[int] | None = None):
-    """Two-second excerpts back to back in the clip, each from a later VOD moment."""
-
     candidates = []
     offset = 100.0
     for index, step in enumerate(offset_steps):
@@ -221,10 +219,10 @@ def test_jump_cut_excerpts_that_advance_through_one_vod_are_recovered() -> None:
 @pytest.mark.parametrize(
     ("steps", "video_ids"),
     [
-        ([0.0, -20.0, -20.0], None),  # excerpts run backwards through the VOD
-        ([0.0, 200.0, 200.0], None),  # excerpts are minutes apart
-        ([0.0, 5.0, 5.0], [1, 2, 3]),  # excerpts come from different VODs
-        ([0.0], None),  # one short excerpt is not enough evidence
+        ([0.0, -20.0, -20.0], None),
+        ([0.0, 200.0, 200.0], None),
+        ([0.0, 5.0, 5.0], [1, 2, 3]),
+        ([0.0], None),
     ],
 )
 def test_jump_cut_recovery_rejects_unrelated_short_excerpts(steps, video_ids) -> None:
@@ -266,7 +264,6 @@ def test_heavier_chain_with_too_few_fingerprints_does_not_hide_a_qualifying_chai
         + _track(2.0, 3, 108.0, similarity=0.5)
         + _track(6.5, 3, 108.5, similarity=0.5)
     )
-    # Chains into the last excerpt with more weight but only nine fingerprints.
     distractor = _track(3.5, 6, 21.5, similarity=0.99)
 
     result = AlignmentService().align_candidates(valid + distractor, query_duration_seconds=8.0)
@@ -362,8 +359,6 @@ def test_primary_uses_unbounded_ranking_score_not_bounded_confidence() -> None:
         min_segment_duration_seconds=3.0,
         max_unmatched_gap_seconds=0.0,
     )
-    # The shorter track has higher bounded confidence, but the longer rank-1
-    # track has more total evidence and therefore the larger ranking score.
     candidates = _track(0.0, 8, 100.0, video_id=1, similarity=0.6, rank=0)
     candidates += _track(5.0, 12, 200.0, video_id=2, similarity=1.0, rank=1)
 

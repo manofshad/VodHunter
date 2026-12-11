@@ -99,10 +99,6 @@ function parseSearchHistoryEntry(value: unknown): SearchHistoryEntry | null {
   };
 }
 
-/**
- * Normalize the parts of a clip URL that identify a clip. Tracking query
- * parameters and trailing slashes should not create duplicate history rows.
- */
 export function normalizeHistoryUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim();
   if (!trimmed) {
@@ -159,10 +155,7 @@ function writeSearchHistory(entries: SearchHistoryEntry[]): void {
 
   try {
     storage.setItem(SEARCH_HISTORY_STORAGE_KEY, JSON.stringify(entries.slice(0, MAX_SEARCH_HISTORY_ENTRIES)));
-  } catch {
-    // Private browsing and full storage can make localStorage unavailable.
-    // History should remain a best-effort enhancement and never break search.
-  }
+  } catch {}
 }
 
 function countAdditionalMatches(result: SearchResponse): number {
@@ -230,9 +223,7 @@ export function clearSearchHistory(): void {
 
   try {
     storage.removeItem(SEARCH_HISTORY_STORAGE_KEY);
-  } catch {
-    // Clearing is best-effort when storage is blocked by the browser.
-  }
+  } catch {}
 }
 
 function localDateKey(date: Date): string {

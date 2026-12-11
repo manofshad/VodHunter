@@ -32,11 +32,17 @@ export default tseslint.config(
     rules: {
       "vodhunter/no-comments": "error",
       "no-console": "error",
+      "react-hooks/exhaustive-deps": "error",
+      "no-empty": ["error", { allowEmptyCatch: true }],
       "no-restricted-globals": ["error", { name: "fetch", message: "Call the API only through src/api/client.ts." }],
     },
   },
   {
     files: ["src/api/**/*.ts"],
     rules: { "no-restricted-globals": "off" },
+  },
+  {
+    files: ["**/*.test.{ts,tsx}", "src/test/**"],
+    rules: { "@typescript-eslint/no-non-null-assertion": "off" },
   },
 );
