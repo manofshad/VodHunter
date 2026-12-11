@@ -37,8 +37,8 @@ jobs:
       - name: Lint
         run: ruff check .
 
-      - name: Type check
-        run: mypy
+      - name: Type check against the baseline
+        run: python scripts/check_mypy_baseline.py
 
       - name: Check import layers
         run: lint-imports

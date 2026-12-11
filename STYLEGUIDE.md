@@ -6,7 +6,8 @@ VodHunter matches clip audio to Twitch VOD timestamps. These conventions keep th
 
 - **Checks over prose.** When a mistake happens twice, prevent it with a type, lint rule, import contract or test, not a comment or a document.
 - **Code is the memory.** Names, types, constants, tests and commit messages carry intent. Write the reason for a change in its commit message.
-- **Baselines only shrink.** Existing violations are listed in `pyproject.toml` and `web-public/eslint-suppressions.json`. Fix them when you touch the code; never add new entries.
+- **Baselines only shrink.** Violations that predate a check are counted in `pyproject.toml` (`[tool.vodhunter.mypy-baseline]`, ruff `per-file-ignores`, import-linter `ignore_imports`) and `web-public/eslint-suppressions.json`. The mypy and ESLint baselines fail when a count goes up and when it goes down without being lowered. Never add entries.
+- **Older code predates some rules.** Where a rule below is not yet enforced by a tool, bring the code you touch in line with it.
 - **Delete instead of keeping both.** Remove legacy paths, compatibility shims for test doubles and unused code rather than leaving them to be copied.
 
 ## Checks
@@ -16,7 +17,7 @@ Python lint tools install into their own environment from `backend/requirements-
 ```sh
 ruff format --check .
 ruff check .
-mypy
+python scripts/check_mypy_baseline.py
 lint-imports
 python scripts/check_no_comments.py
 python -m pytest -m "not integration"
@@ -37,7 +38,7 @@ CI runs all of these on every pull request. Use `ruff format .`, `ruff check --f
 
 ## No comments
 
-Code, configuration and tests contain no comments or docstrings. `scripts/check_no_comments.py` rejects them in Python, YAML, TOML, shell, Dockerfiles, requirements, Alloy, CSS and HTML; the `vodhunter/no-comments` ESLint rule rejects them in TypeScript. TypeScript `/// <reference>` directives, Alembic revision files and `*.example` files are exempt. If code needs a comment to be understood, rename it, extract a function, add a type or write a test whose name states the rule.
+Code, configuration and tests contain no comments or docstrings. `scripts/check_no_comments.py` rejects Python comments and docstrings, full-line comments in YAML, TOML, INI, shell, Dockerfiles, requirements, ignore files and Alloy, and comments in CSS and HTML. The `vodhunter/no-comments` ESLint rule rejects TypeScript comments. Shebangs, Dockerfile parser directives, TypeScript `/// <reference>`, `@vite-ignore` and `#__PURE__` annotations, Alembic revision files, Markdown and `*.example` files are exempt. If code needs a comment to be understood, rename it, extract a function, add a type or write a test whose name states the rule.
 
 ## Architecture
 
@@ -53,19 +54,19 @@ Packages depend only downward. `lint-imports` enforces this order:
 | `storage` | PostgreSQL repositories, records and migrations contract |
 
 - `scripts/` holds operator tools. Product code never imports it.
-- Read environment variables only in entrypoints, `backend/apps` and `backend/bootstrap_*`, then pass values in (ruff `TID251`).
+- Read environment variables only in entrypoints (`runners`, `backend/apps`, `alembic/env.py`, `docker`) and `backend/bootstrap_*`, then pass values in (ruff `TID251`; older exceptions are listed in `pyproject.toml`).
 - Keep small stable values as named constants in code. Add configuration only for real deployment differences or secrets.
 - The NMFP model version, preprocessing version and embedding dimension are pinned in `pipeline/nmfp_inference.py`. Changing any of them requires a migration and a reindex plan.
 
 ## Python
 
-- Python 3.11. `ruff format` at 120 columns; `ruff check` with the rules in `pyproject.toml`.
-- Type every function signature. Use concrete classes, dataclasses or `Protocol`s for project types, never `object`, `Any` or `dict[str, object]` as a stand-in. Do not probe our own types with `getattr` or `hasattr`. mypy checks untyped definitions too.
+- Python 3.11. `ruff format` at 120 columns; `ruff check` with the rules in `pyproject.toml`; mypy with `check_untyped_defs`.
+- Type every function signature. Use concrete classes, dataclasses or `Protocol`s for project types, never `object`, `Any` or `dict[str, object]` as a stand-in. Do not probe our own types with `getattr` or `hasattr`.
 - Catch specific exceptions. A blind `except Exception` is allowed only at a thread or worker boundary that logs or forwards the error.
 - Map domain errors to HTTP responses in routers. User-facing messages are fixed strings, never raw exception text from a dependency.
 - Log with the `logging` module using `event=name key=value` messages. `print` is for CLI output in `runners` and `scripts` only.
 - Repositories own SQL. Use parameterized queries, keep each query next to the method that runs it, and add schema changes as new Alembic revisions; never edit an applied revision.
-- Pin dependencies exactly in `backend/requirements*.txt`, and verify the runtime still installs cleanly after any change.
+- Pin runtime dependencies exactly in `backend/requirements*.txt`; `yt-dlp` floats to keep up with provider changes. Check that the TensorFlow runtime still installs cleanly (`pip check`) after any dependency change.
 
 ## Frontend
 

@@ -14,7 +14,6 @@ from runners.run_vod_retention import (
 )
 from services.vod_retention import VodRetentionResult, purge_expired_vods
 
-UTC = UTC
 ROOT_DIR = Path(__file__).resolve().parents[1]
 
 

@@ -2,6 +2,8 @@ import js from "@eslint/js";
 import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 
+const ALLOWED_DIRECTIVES = ["/ <reference", "@vite-ignore", "#__PURE__"];
+
 const noComments = {
   meta: {
     type: "suggestion",
@@ -12,7 +14,7 @@ const noComments = {
     return {
       Program() {
         for (const comment of context.sourceCode.getAllComments()) {
-          if (!comment.value.startsWith("/ <reference")) {
+          if (!ALLOWED_DIRECTIVES.some((directive) => comment.value.trim().startsWith(directive))) {
             context.report({ loc: comment.loc, messageId: "comment" });
           }
         }
@@ -35,11 +37,16 @@ export default tseslint.config(
       "react-hooks/exhaustive-deps": "error",
       "no-empty": ["error", { allowEmptyCatch: true }],
       "no-restricted-globals": ["error", { name: "fetch", message: "Call the API only through src/api/client.ts." }],
+      "no-restricted-properties": [
+        "error",
+        { object: "window", property: "fetch", message: "Call the API only through src/api/client.ts." },
+        { object: "globalThis", property: "fetch", message: "Call the API only through src/api/client.ts." },
+      ],
     },
   },
   {
     files: ["src/api/**/*.ts"],
-    rules: { "no-restricted-globals": "off" },
+    rules: { "no-restricted-globals": "off", "no-restricted-properties": "off" },
   },
   {
     files: ["**/*.test.{ts,tsx}", "src/test/**"],

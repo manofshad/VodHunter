@@ -9,19 +9,23 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 EXEMPT_PREFIXES = ("alembic/versions/",)
-EXEMPT_SUFFIXES = (".example",)
-HASH_COMMENT_SUFFIXES = (".yml", ".yaml", ".toml", ".ini", ".cfg", ".sh", ".conf", ".template", ".mako", ".txt")
-HASH_COMMENT_NAMES = (".gitignore", ".dockerignore")
+EXEMPT_SUFFIXES = (".example", ".md")
+HASH_COMMENT_SUFFIXES = (".yml", ".yaml", ".toml", ".sh", ".template", ".mako", ".txt")
+HASH_OR_SEMICOLON_SUFFIXES = (".ini", ".cfg", ".conf")
+HASH_COMMENT_NAMES = (".gitignore", ".dockerignore", ".prettierignore")
 HASH_COMMENT = re.compile(r"^\s*#(?!!)")
-SLASH_COMMENT = re.compile(r"^\s*//")
-BLOCK_COMMENT = re.compile(r"/\*|<!--")
+DOCKERFILE_COMMENT = re.compile(r"^\s*#(?!\s*(syntax|escape|check)=)")
+HASH_OR_SEMICOLON_COMMENT = re.compile(r"^\s*[#;]")
+SLASH_COMMENT = re.compile(r"^\s*//|/\*")
+CSS_COMMENT = re.compile(r"/\*")
+HTML_COMMENT = re.compile(r"<!--")
 
 Checker = Callable[[str], Iterator[int]]
 
 
 def python_violations(source: str) -> Iterator[int]:
     for token in tokenize.generate_tokens(io.StringIO(source).readline):
-        if token.type == tokenize.COMMENT:
+        if token.type == tokenize.COMMENT and not (token.start[0] == 1 and token.string.startswith("#!")):
             yield token.start[0]
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
@@ -43,12 +47,18 @@ def checker_for(path: str) -> Checker | None:
         return None
     if path.endswith(".py"):
         return python_violations
-    if path.endswith(HASH_COMMENT_SUFFIXES) or name in HASH_COMMENT_NAMES or name.startswith("Dockerfile"):
+    if name.startswith("Dockerfile"):
+        return line_checker(DOCKERFILE_COMMENT)
+    if path.endswith(HASH_OR_SEMICOLON_SUFFIXES):
+        return line_checker(HASH_OR_SEMICOLON_COMMENT)
+    if path.endswith(HASH_COMMENT_SUFFIXES) or name in HASH_COMMENT_NAMES:
         return line_checker(HASH_COMMENT)
     if path.endswith((".alloy", ".cherri")):
         return line_checker(SLASH_COMMENT)
-    if path.endswith((".css", ".html")):
-        return line_checker(BLOCK_COMMENT)
+    if path.endswith(".css"):
+        return line_checker(CSS_COMMENT)
+    if path.endswith(".html"):
+        return line_checker(HTML_COMMENT)
     return None
 
 
