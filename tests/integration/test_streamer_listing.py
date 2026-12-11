@@ -9,7 +9,6 @@ from storage.database import PostgresDatabase
 from storage.records import SearchableStreamer
 from storage.video_repository import VideoRepository
 
-
 pytestmark = pytest.mark.integration
 
 
@@ -36,9 +35,7 @@ def streamer_listing(database_url):
             """
         )
         connection.execute("CREATE INDEX ON videos (creator_id)")
-        connection.execute(
-            "CREATE TEMP TABLE fingerprints (id bigint PRIMARY KEY, video_id bigint)"
-        )
+        connection.execute("CREATE TEMP TABLE fingerprints (id bigint PRIMARY KEY, video_id bigint)")
         connection.execute("CREATE INDEX ON fingerprints (video_id)")
         connection.execute(
             """
@@ -130,12 +127,8 @@ def test_lists_streamers_once_with_original_names_avatars_and_case_insensitive_o
 )
 def test_only_lists_vods_in_search_eligible_states(streamer_listing, status, included):
     repository, connection = streamer_listing
-    connection.execute(
-        "INSERT INTO creators VALUES (1, 'Candidate', NULL), (2, 'Control', NULL)"
-    )
-    connection.execute(
-        "INSERT INTO videos VALUES (10, 1, %s), (20, 2, 'searchable')", (status,)
-    )
+    connection.execute("INSERT INTO creators VALUES (1, 'Candidate', NULL), (2, 'Control', NULL)")
+    connection.execute("INSERT INTO videos VALUES (10, 1, %s), (20, 2, 'searchable')", (status,))
     connection.execute("INSERT INTO fingerprints VALUES (100, 10), (200, 20)")
     connection.execute("INSERT INTO fingerprint_embeddings VALUES (1, 100), (2, 200)")
 
@@ -162,9 +155,7 @@ def test_requires_an_embedding_owned_by_the_videos_creator(streamer_listing):
             (10, 1, 'searchable'), (20, 2, 'searchable'), (30, 3, 'searchable')
         """
     )
-    connection.execute(
-        "INSERT INTO fingerprints VALUES (100, 10), (200, 20), (300, 30)"
-    )
+    connection.execute("INSERT INTO fingerprints VALUES (100, 10), (200, 20), (300, 30)")
     connection.execute("INSERT INTO fingerprint_embeddings VALUES (1, 100), (4, 300)")
 
     assert repository.list_searchable_streamers() == [

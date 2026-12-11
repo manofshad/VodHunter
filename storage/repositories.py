@@ -1,5 +1,3 @@
-"""Composition root for the application's PostgreSQL repositories."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass

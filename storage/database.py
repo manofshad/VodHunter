@@ -1,5 +1,3 @@
-"""PostgreSQL connection and schema boundary for application storage."""
-
 from __future__ import annotations
 
 import math
@@ -13,13 +11,6 @@ from pipeline.nmfp_inference import (
 
 
 class PostgresDatabase:
-    """Own connection setup and the schema contract shared by repositories.
-
-    Repositories intentionally open short-lived connections through this
-    object.  Keeping connection registration and startup validation here means
-    the SQL repositories only own their domain queries.
-    """
-
     def __init__(
         self,
         database_url: str,
@@ -43,20 +34,13 @@ class PostgresDatabase:
         self.hnsw_ef_search = max(int(hnsw_ef_search), 1)
         self.hnsw_iterative_scan = str(hnsw_iterative_scan).strip().lower()
         if self.hnsw_iterative_scan not in {"strict_order", "relaxed_order"}:
-            raise ValueError(
-                "hnsw_iterative_scan must be strict_order or relaxed_order"
-            )
+            raise ValueError("hnsw_iterative_scan must be strict_order or relaxed_order")
         self.hnsw_max_scan_tuples = int(hnsw_max_scan_tuples)
         if self.hnsw_max_scan_tuples < 1:
             raise ValueError("hnsw_max_scan_tuples must be >= 1")
         self.hnsw_scan_mem_multiplier = float(hnsw_scan_mem_multiplier)
-        if (
-            not math.isfinite(self.hnsw_scan_mem_multiplier)
-            or self.hnsw_scan_mem_multiplier <= 0
-        ):
-            raise ValueError(
-                "hnsw_scan_mem_multiplier must be a finite number > 0"
-            )
+        if not math.isfinite(self.hnsw_scan_mem_multiplier) or self.hnsw_scan_mem_multiplier <= 0:
+            raise ValueError("hnsw_scan_mem_multiplier must be a finite number > 0")
         self.model_version = str(model_version).strip()
         self.preprocessing_version = str(preprocessing_version).strip()
         if not self.model_version:
@@ -65,26 +49,20 @@ class PostgresDatabase:
             raise ValueError("preprocessing_version is required")
 
         try:
-            import psycopg  # type: ignore
-            from pgvector.psycopg import register_vector  # type: ignore
-        except Exception as exc:  # pragma: no cover
-            raise RuntimeError(
-                "Postgres storage requires psycopg and pgvector to be installed"
-            ) from exc
+            import psycopg
+            from pgvector.psycopg import register_vector
+        except Exception as exc:
+            raise RuntimeError("Postgres storage requires psycopg and pgvector to be installed") from exc
 
         self._psycopg = psycopg
         self._register_vector = register_vector
 
     def connect(self):
-        """Open a registered psycopg connection for one repository operation."""
-
         connection = self._psycopg.connect(self.database_url)
         self._register_vector(connection)
         return connection
 
     def ensure_schema_ready(self) -> None:
-        """Fail closed when migrations or the NMFP index contract are missing."""
-
         with self.connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -145,9 +123,7 @@ class PostgresDatabase:
                 )
                 embeddings_relation = cur.fetchone()
                 if not embeddings_relation or str(embeddings_relation[0]) != "p":
-                    raise RuntimeError(
-                        "fingerprint_embeddings is not LIST-partitioned; run Alembic migrations"
-                    )
+                    raise RuntimeError("fingerprint_embeddings is not LIST-partitioned; run Alembic migrations")
 
                 required_columns = (
                     ("creators", "profile_image_url"),
@@ -219,11 +195,7 @@ class PostgresDatabase:
                 )
                 vector_type_row = cur.fetchone()
                 expected_vector_type = f"vector({self.vector_dim})"
-                actual_vector_type = (
-                    str(vector_type_row[0])
-                    if vector_type_row and vector_type_row[0]
-                    else None
-                )
+                actual_vector_type = str(vector_type_row[0]) if vector_type_row and vector_type_row[0] else None
                 if actual_vector_type != expected_vector_type:
                     raise RuntimeError(
                         "Database embedding width does not match the configured NMFP model; "

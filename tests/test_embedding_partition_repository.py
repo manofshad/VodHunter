@@ -54,7 +54,7 @@ class FakeDatabase:
 
 def test_ensure_creator_partition_creates_list_partition_and_hnsw_index() -> None:
     cursor = FakeCursor(attached=False)
-    repository = EmbeddingPartitionRepository(FakeDatabase(cursor))  # type: ignore[arg-type]
+    repository = EmbeddingPartitionRepository(FakeDatabase(cursor))
 
     name = repository.ensure_creator_partition(42)
 
@@ -69,7 +69,7 @@ def test_ensure_creator_partition_creates_list_partition_and_hnsw_index() -> Non
 
 def test_ensure_creator_partition_is_idempotent_when_already_attached() -> None:
     cursor = FakeCursor(attached=True)
-    repository = EmbeddingPartitionRepository(FakeDatabase(cursor))  # type: ignore[arg-type]
+    repository = EmbeddingPartitionRepository(FakeDatabase(cursor))
 
     repository.ensure_creator_partition(42)
 
@@ -79,9 +79,7 @@ def test_ensure_creator_partition_is_idempotent_when_already_attached() -> None:
 
 
 def test_ensure_creator_partition_requires_migrated_parent() -> None:
-    repository = EmbeddingPartitionRepository(  # type: ignore[arg-type]
-        FakeDatabase(FakeCursor(relkind="r"))
-    )
+    repository = EmbeddingPartitionRepository(FakeDatabase(FakeCursor(relkind="r")))
 
     with pytest.raises(RuntimeError, match="not LIST-partitioned"):
         repository.ensure_creator_partition(42)

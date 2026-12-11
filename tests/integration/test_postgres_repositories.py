@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import numpy as np
 import pytest
@@ -24,17 +24,25 @@ from storage.fingerprint_repository import (
 def test_uploaded_search_source_survives_real_database_round_trip(store, database_scope) -> None:
     creator_id = _create_creator(store, database_scope)
     token = create_search_token()
-    identity = database_scope.remember_search(store.search_jobs.create_uploaded_search_job(
-        search_token=token, clip_filename="downloaded-clip.MOV", streamer=database_scope.streamer,
-        creator_id=creator_id,
-    ))
+    identity = database_scope.remember_search(
+        store.search_jobs.create_uploaded_search_job(
+            search_token=token,
+            clip_filename="downloaded-clip.MOV",
+            streamer=database_scope.streamer,
+            creator_id=creator_id,
+        )
+    )
     queued = store.search_jobs.get_public_search_job(token)
     assert queued.id == identity
     assert (queued.input_type, queued.clip_filename, queued.tiktok_url) == ("upload", "downloaded-clip.MOV", None)
-    store.search_jobs.complete_search_job(identity, SearchRequestOutcome(
-        result=SearchResult(found=False, streamer=database_scope.streamer),
-        execution_metadata=SearchExecutionMetadata(found_match=False), input_type="upload",
-    ))
+    store.search_jobs.complete_search_job(
+        identity,
+        SearchRequestOutcome(
+            result=SearchResult(found=False, streamer=database_scope.streamer),
+            execution_metadata=SearchExecutionMetadata(found_match=False),
+            input_type="upload",
+        ),
+    )
     restored = store.search_jobs.get_public_search_job(token)
     assert restored.status == "completed"
     assert (restored.input_type, restored.clip_filename, restored.tiktok_url) == ("upload", "downloaded-clip.MOV", None)
@@ -57,7 +65,7 @@ def _create_video(store, scope, creator_id: int, *, suffix: str = "") -> int:
         url=f"https://www.twitch.tv/videos/{scope.token}{suffix}",
         title=f"Integration VOD {suffix or 'primary'}",
         processed=True,
-        streamed_at=datetime(2026, 9, 9, 12, 0, 0, tzinfo=timezone.utc),
+        streamed_at=datetime(2026, 9, 9, 12, 0, 0, tzinfo=UTC),
         status="searchable",
     )
     return scope.remember_video(video_id)

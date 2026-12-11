@@ -5,8 +5,6 @@ from typing import Any, Literal
 
 @dataclass(frozen=True)
 class FingerprintCandidate:
-    """One ranked VOD neighbor for a query fingerprint."""
-
     query_index: int
     query_time: float
     fingerprint_id: int
@@ -22,8 +20,6 @@ class FingerprintCandidate:
 
 @dataclass(frozen=True)
 class SearchSegment:
-    """A supported query range mapped to one continuous range in one VOD."""
-
     query_start: float
     query_end: float
     video_id: int
@@ -44,8 +40,6 @@ class SearchSegment:
 
     @property
     def confidence(self) -> float:
-        """The bounded confidence exposed to API clients as ``score``."""
-
         return self.score
 
     def to_dict(self) -> dict[str, Any]:
@@ -75,8 +69,6 @@ class UnmatchedRange:
 
 @dataclass
 class SearchSource:
-    """One source VOD and the matched query segments it contains."""
-
     video_id: int
     video_url: str | None = None
     video_url_at_timestamp: str | None = None

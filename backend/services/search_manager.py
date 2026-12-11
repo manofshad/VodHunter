@@ -2,7 +2,7 @@ import logging
 import math
 import os
 import time
-from typing import Callable
+from collections.abc import Callable
 from urllib.parse import urlparse
 
 from backend.services.media_duration import MediaDurationError, probe_media_duration_seconds, probe_uploaded_video
@@ -14,7 +14,7 @@ logger = logging.getLogger("uvicorn.error")
 
 
 def _duration_ms(seconds: float) -> int:
-    return max(int(round(seconds * 1000.0)), 0)
+    return max(round(seconds * 1000.0), 0)
 
 
 class SearchInputError(Exception):
@@ -25,7 +25,7 @@ class InputDurationExceededError(SearchInputError):
     def __init__(self, duration_seconds: float, max_duration_seconds: int):
         self.duration_seconds = duration_seconds
         self.max_duration_seconds = max_duration_seconds
-        rounded_duration = int(math.ceil(duration_seconds))
+        rounded_duration = math.ceil(duration_seconds)
         super().__init__(f"Input video is {rounded_duration}s; maximum allowed is {max_duration_seconds}s")
 
 
@@ -131,14 +131,19 @@ class SearchManager:
         if duration > limit:
             raise InputDurationExceededError(duration, limit)
         execution = self._search_local_file(
-            path, streamer, date_range=date_range,
-            on_stage_change=on_stage_change, on_stage_timing=on_stage_timing,
+            path,
+            streamer,
+            date_range=date_range,
+            on_stage_change=on_stage_change,
+            on_stage_timing=on_stage_timing,
             query_duration_seconds=duration,
         )
         execution.metadata.probe_duration_ms = probe_duration_ms
         return SearchRequestOutcome(
-            result=execution.result, execution_metadata=execution.metadata,
-            input_type="upload", input_duration_seconds=duration,
+            result=execution.result,
+            execution_metadata=execution.metadata,
+            input_type="upload",
+            input_duration_seconds=duration,
             total_duration_ms=_duration_ms(time.perf_counter() - started_at),
             date_range=date_range,
         )
@@ -171,10 +176,7 @@ class SearchManager:
             os.path.basename(path),
         )
 
-        if (
-            self.max_duration_seconds is not None
-            and duration_seconds > self.max_duration_seconds
-        ):
+        if self.max_duration_seconds is not None and duration_seconds > self.max_duration_seconds:
             raise InputDurationExceededError(
                 duration_seconds=duration_seconds,
                 max_duration_seconds=self.max_duration_seconds,

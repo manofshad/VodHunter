@@ -6,7 +6,6 @@ from starlette.responses import JSONResponse
 
 from backend.services.uploaded_clip_store import MAX_MULTIPART_BYTES
 
-
 MAX_INGRESS_REQUESTS = 2
 _ingress_slots = BoundedSemaphore(MAX_INGRESS_REQUESTS)
 
@@ -23,10 +22,12 @@ class UploadBodyLimitMiddleware:
 
         if not _ingress_slots.acquire(blocking=False):
             response = JSONResponse(
-                {"detail": {
-                    "code": "UPLOAD_CAPACITY_EXCEEDED",
-                    "message": "Too many search requests are receiving or processing. Please try again shortly.",
-                }},
+                {
+                    "detail": {
+                        "code": "UPLOAD_CAPACITY_EXCEEDED",
+                        "message": "Too many search requests are receiving or processing. Please try again shortly.",
+                    }
+                },
                 status_code=429,
                 headers={"Cache-Control": "no-store"},
             )
@@ -34,6 +35,7 @@ class UploadBodyLimitMiddleware:
             return
 
         try:
+
             async def too_large():
                 response = JSONResponse(
                     {"detail": {"code": "UPLOAD_TOO_LARGE", "message": "Search request must be 101 MiB or smaller."}},
@@ -45,7 +47,12 @@ class UploadBodyLimitMiddleware:
             for name, value in scope.get("headers", []):
                 if name.lower() == b"content-encoding" and value.strip().lower() not in {b"", b"identity"}:
                     response = JSONResponse(
-                        {"detail": {"code": "INVALID_SEARCH_INPUT", "message": "Encoded search request bodies are unsupported."}},
+                        {
+                            "detail": {
+                                "code": "INVALID_SEARCH_INPUT",
+                                "message": "Encoded search request bodies are unsupported.",
+                            }
+                        },
                         status_code=415,
                     )
                     await response(scope, receive, send)

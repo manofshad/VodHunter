@@ -1,12 +1,10 @@
-"""Transactional cleanup for expired local VOD search data."""
-
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any
 
 from backend.db_url import normalize_database_url
-
 
 RETENTION_CANDIDATE_SQL = """
 SELECT v.id, v.creator_id
@@ -36,8 +34,8 @@ class VodRetentionResult:
 
 def _connect(database_url: str) -> Any:
     try:
-        import psycopg  # type: ignore
-    except Exception as exc:  # pragma: no cover - depends on the runtime image
+        import psycopg
+    except Exception as exc:
         raise RuntimeError("VOD retention requires psycopg to be installed") from exc
     return psycopg.connect(database_url)
 
@@ -53,8 +51,6 @@ def _validate_retention_days(retention_days: int) -> int:
 
 
 def _ensure_video_was_deleted(cursor: Any, video_id: int) -> None:
-    """Fail closed if the locked candidate disappears before the final delete."""
-
     rowcount = getattr(cursor, "rowcount", None)
     if rowcount is not None and rowcount not in (-1, 1):
         raise RuntimeError(f"Expected to delete video_id={video_id}, deleted_rows={rowcount}")
@@ -66,15 +62,6 @@ def purge_expired_vods(
     *,
     connect: Callable[[str], Any] | None = None,
 ) -> VodRetentionResult:
-    """Delete expired, non-indexing VODs in one PostgreSQL transaction.
-
-    The cutoff is intentionally computed by PostgreSQL from ``NOW()``. A
-    ``TIMESTAMPTZ`` comparison is absolute, and the connection timezone is set
-    to UTC so operational timestamps are unambiguous. The strict ``<`` keeps a
-    VOD exactly on the retention boundary, while the explicit NULL predicate
-    makes the fail-closed behavior clear.
-    """
-
     normalized_url = normalize_database_url(database_url)
     if not normalized_url:
         raise ValueError("DATABASE_URL is required")
@@ -92,8 +79,6 @@ def purge_expired_vods(
                 video_id = int(row[0])
                 creator_id = int(row[1])
 
-                # Keep historical search rows, but remove their video pointer
-                # before deleting the referenced video.
                 cursor.execute(
                     """
                     UPDATE search_requests

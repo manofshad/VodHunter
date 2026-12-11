@@ -10,8 +10,8 @@ from pipeline.nmfp_inference import (
     NMFP_PREPROCESSING_VERSION,
     model_artifact_identity,
 )
-from storage.repositories import Repositories, build_repositories as _build_repositories
-
+from storage.repositories import Repositories
+from storage.repositories import build_repositories as _build_repositories
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -25,11 +25,7 @@ class SearchStack:
 
 def build_repositories(database_url: str | None = None) -> Repositories:
     return _build_repositories(
-        database_url=(
-            database_url
-            if database_url is not None
-            else os.getenv("DATABASE_URL", "").strip()
-        )
+        database_url=(database_url if database_url is not None else os.getenv("DATABASE_URL", "").strip())
     )
 
 

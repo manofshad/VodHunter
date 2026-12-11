@@ -1,5 +1,3 @@
-"""Persistence operations for NMFP fingerprints and embeddings."""
-
 from __future__ import annotations
 
 import logging
@@ -8,14 +6,13 @@ from typing import Any
 
 import numpy as np
 
-from search.models import FingerprintCandidate, SearchDateRange
 from pipeline.nmfp_inference import (
     NMFP_EMBEDDING_DIM,
     NMFP_MODEL_VERSION,
     NMFP_PREPROCESSING_VERSION,
 )
+from search.models import FingerprintCandidate, SearchDateRange
 from storage.database import PostgresDatabase
-
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -25,8 +22,6 @@ DEFAULT_NMFP_PREPROCESSING_VERSION = NMFP_PREPROCESSING_VERSION
 
 
 class FingerprintRepository:
-    """Store and search the fingerprint index for one PostgreSQL database."""
-
     def __init__(self, database: PostgresDatabase) -> None:
         self.database = database
 
@@ -162,8 +157,6 @@ class FingerprintRepository:
         preprocessing_version: str | None = None,
         date_range: SearchDateRange | None = None,
     ) -> list[FingerprintCandidate]:
-        """Return ranked, timeline-aware candidates for every query fingerprint."""
-
         if query_embeddings.size == 0:
             return []
         if query_embeddings.ndim != 2 or query_embeddings.shape[1] != self.vector_dim:
@@ -175,13 +168,9 @@ class FingerprintRepository:
         if int(top_k) <= 0:
             raise ValueError("top_k must be positive")
 
-        resolved_model_version = str(
-            model_version if model_version is not None else self.model_version
-        ).strip()
+        resolved_model_version = str(model_version if model_version is not None else self.model_version).strip()
         resolved_preprocessing_version = str(
-            preprocessing_version
-            if preprocessing_version is not None
-            else self.preprocessing_version
+            preprocessing_version if preprocessing_version is not None else self.preprocessing_version
         ).strip()
         if not resolved_model_version:
             raise ValueError("model_version is required")
@@ -190,9 +179,7 @@ class FingerprintRepository:
 
         values_sql: list[str] = []
         params: list[Any] = []
-        for query_index, (embedding, query_time) in enumerate(
-            zip(query_embeddings, query_timestamps)
-        ):
+        for query_index, (embedding, query_time) in enumerate(zip(query_embeddings, query_timestamps, strict=True)):
             values_sql.append("(%s, %s, %s::vector)")
             params.extend(
                 [
@@ -232,20 +219,13 @@ class FingerprintRepository:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(f"SET LOCAL hnsw.ef_search = {self.hnsw_ef_search}")
-                cur.execute(
-                    f"SET LOCAL hnsw.iterative_scan = '{self.hnsw_iterative_scan}'"
-                )
-                cur.execute(
-                    f"SET LOCAL hnsw.max_scan_tuples = {self.hnsw_max_scan_tuples}"
-                )
-                cur.execute(
-                    "SET LOCAL hnsw.scan_mem_multiplier = "
-                    f"{self.hnsw_scan_mem_multiplier:g}"
-                )
+                cur.execute(f"SET LOCAL hnsw.iterative_scan = '{self.hnsw_iterative_scan}'")
+                cur.execute(f"SET LOCAL hnsw.max_scan_tuples = {self.hnsw_max_scan_tuples}")
+                cur.execute(f"SET LOCAL hnsw.scan_mem_multiplier = {self.hnsw_scan_mem_multiplier:g}")
                 cur.execute(
                     f"""
                     WITH query_fingerprints(query_index, query_time, embedding) AS (
-                        VALUES {', '.join(values_sql)}
+                        VALUES {", ".join(values_sql)}
                     )
                     SELECT
                         query_row.query_index,
@@ -270,7 +250,7 @@ class FingerprintRepository:
                         FROM fingerprint_embeddings AS fe
                         JOIN fingerprints AS f ON f.id = fe.fingerprint_id
                         JOIN videos AS v ON v.id = f.video_id
-                        WHERE {' AND '.join(predicates)}
+                        WHERE {" AND ".join(predicates)}
                         -- Keep the inner order distance-only so pgvector can use
                         -- the HNSW index. Tie-breaking happens after LIMIT.
                         ORDER BY fe.embedding <=> query_row.embedding

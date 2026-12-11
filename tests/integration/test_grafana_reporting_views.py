@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
 import importlib.util
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -29,7 +29,7 @@ def test_grafana_inventory_views_report_active_ingest_and_partition(
             title="Reporting view integration VOD",
             thumbnail_url="https://cdn.example/vod.png",
             processed=False,
-            streamed_at=datetime.now(timezone.utc) - timedelta(days=2),
+            streamed_at=datetime.now(UTC) - timedelta(days=2),
             status="indexing",
         )
     )
@@ -87,17 +87,27 @@ def test_unavailable_migration_downgrade_restores_views_without_erasing_cursor(s
         store.videos.create_or_get_creator(database_scope.streamer, database_scope.creator_url)
     )
     vod_id = str(int(database_scope.token, 16))
-    video_id = database_scope.remember_video(store.videos.create_video(
-        creator_id=creator_id, url=f"https://www.twitch.tv/videos/{vod_id}",
-        title="Unavailable migration", processed=True, status="unavailable",
-        streamed_at=datetime.now(timezone.utc) - timedelta(days=2),
-    ))
+    video_id = database_scope.remember_video(
+        store.videos.create_video(
+            creator_id=creator_id,
+            url=f"https://www.twitch.tv/videos/{vod_id}",
+            title="Unavailable migration",
+            processed=True,
+            status="unavailable",
+            streamed_at=datetime.now(UTC) - timedelta(days=2),
+        )
+    )
     store.ingest_states.upsert(
-        vod_platform_id=vod_id, video_id=video_id, streamer=database_scope.streamer,
-        last_ingested_seconds=22648, last_seen_duration_seconds=22768,
+        vod_platform_id=vod_id,
+        video_id=video_id,
+        streamer=database_scope.streamer,
+        last_ingested_seconds=22648,
+        last_seen_duration_seconds=22768,
     )
     expected = store.ingest_states.get(vod_id)
-    migration_path = Path(__file__).resolve().parents[2] / "alembic/versions/20261011_0017_add_unavailable_video_status.py"
+    migration_path = (
+        Path(__file__).resolve().parents[2] / "alembic/versions/20261011_0017_add_unavailable_video_status.py"
+    )
     spec = importlib.util.spec_from_file_location("unavailable_migration", migration_path)
     revision = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(revision)
@@ -107,17 +117,20 @@ def test_unavailable_migration_downgrade_restores_views_without_erasing_cursor(s
             monkeypatch.setattr(revision, "op", SimpleNamespace(execute=connection.execute))
             revision.downgrade()
             assert connection.execute(
-                "SELECT status, processed FROM videos WHERE id = %s", (video_id,),
+                "SELECT status, processed FROM videos WHERE id = %s",
+                (video_id,),
             ).fetchone() == ("indexing", False)
             assert connection.execute(
                 "SELECT last_ingested_seconds, last_seen_duration_seconds, updated_at FROM vod_ingest_state WHERE video_id = %s",
                 (video_id,),
             ).fetchone() == (22648, 22768, expected.updated_at)
             assert connection.execute(
-                "SELECT operational_status FROM grafana_vod_inventory WHERE video_id = %s", (video_id,),
+                "SELECT operational_status FROM grafana_vod_inventory WHERE video_id = %s",
+                (video_id,),
             ).fetchone() == ("in_progress",)
             assert connection.execute(
-                "SELECT has_active_cursor FROM grafana_retention_inventory WHERE video_id = %s", (video_id,),
+                "SELECT has_active_cursor FROM grafana_retention_inventory WHERE video_id = %s",
+                (video_id,),
             ).fetchone() == (True,)
             with pytest.raises(psycopg.errors.CheckViolation):
                 with connection.transaction():
@@ -126,7 +139,8 @@ def test_unavailable_migration_downgrade_restores_views_without_erasing_cursor(s
             revision.upgrade()
             connection.execute("UPDATE videos SET status = 'unavailable', processed = TRUE WHERE id = %s", (video_id,))
             assert connection.execute(
-                "SELECT operational_status FROM grafana_vod_inventory WHERE video_id = %s", (video_id,),
+                "SELECT operational_status FROM grafana_vod_inventory WHERE video_id = %s",
+                (video_id,),
             ).fetchone() == ("source_unavailable",)
         finally:
             connection.rollback()

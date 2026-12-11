@@ -1,14 +1,14 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
-from pathlib import Path
-import sys
 import random
-from threading import Event, Thread
+import sys
 import time
-from typing import Callable
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from threading import Event, Thread
 
 from dotenv import load_dotenv
 
@@ -29,9 +29,8 @@ from pipeline.scheduled_embedder import (
 from services.twitch_monitor import CachedMultiStreamerTwitchMonitor, TwitchMonitor, TwitchRequestError
 from sources.historical_archive_vod_source import HistoricalArchiveVODSource
 from sources.live_archive_vod_source import LiveArchiveVODSource
-from storage.records import VodIngestStateRecord, VideoRecord, VideoStatus
+from storage.records import VideoRecord, VideoStatus, VodIngestStateRecord
 from storage.repositories import Repositories
-
 
 INGEST_CHUNK_SECONDS = 60
 MONITOR_POLL_SECONDS = 30.0
@@ -97,8 +96,11 @@ class RecoveryFailure:
 
 class ControllerRecovery:
     def __init__(
-        self, streamer: str, out: Callable[[str], None],
-        should_stop: Callable[[], bool], retry_seconds: float,
+        self,
+        streamer: str,
+        out: Callable[[str], None],
+        should_stop: Callable[[], bool],
+        retry_seconds: float,
     ) -> None:
         self.streamer = streamer
         self.out = out
@@ -349,10 +351,7 @@ def run_hybrid_ingest(
 
                 if candidate.existing_state is not None and candidate.existing_state.last_ingested_seconds > 0:
                     result.resumed += 1
-                    out(
-                        f"resume mode=backlog vod={vod_id} "
-                        f"cursor={candidate.existing_state.last_ingested_seconds}"
-                    )
+                    out(f"resume mode=backlog vod={vod_id} cursor={candidate.existing_state.last_ingested_seconds}")
 
                 backlog_outcome = _run_backlog_session(
                     streamer=normalized_streamer,
@@ -419,7 +418,7 @@ def _build_backlog(
     skipped_vods_logged: set[str],
     out: Callable[[str], None],
 ) -> list[BacklogCandidate]:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     cutoff = now - timedelta(days=int(days))
     vods = twitch_monitor.list_archive_vods_since(user_id=user_id, created_after=cutoff)
     by_id = {str(vod["id"]): vod for vod in vods}
@@ -443,7 +442,9 @@ def _build_backlog(
         except TwitchRequestError:
             raise
         except Exception as exc:
-            out(f"mode=backlog streamer={streamer} vod={vod_id} error=source_lookup_failed error_class={type(exc).__name__}")
+            out(
+                f"mode=backlog streamer={streamer} vod={vod_id} error=source_lookup_failed error_class={type(exc).__name__}"
+            )
     backlog: list[BacklogCandidate] = []
 
     for vod in by_id.values():
@@ -488,9 +489,7 @@ def _build_backlog(
             continue
 
     backlog.sort(
-        key=lambda candidate: TwitchMonitor.parse_twitch_datetime(
-            str(candidate.vod.get("created_at") or "")
-        ),
+        key=lambda candidate: TwitchMonitor.parse_twitch_datetime(str(candidate.vod.get("created_at") or "")),
         reverse=True,
     )
     return backlog
@@ -766,7 +765,9 @@ def run_multi_streamer_ingest(
             except TwitchRequestError as exc:
                 if not exc.retryable:
                     errors[streamer] = exc
-                    out(f"event=controller_failed streamer={streamer} phase=controller permanent=true error={exc.error_class} {exc}")
+                    out(
+                        f"event=controller_failed streamer={streamer} phase=controller permanent=true error={exc.error_class} {exc}"
+                    )
                     return
                 error = exc
             except Exception as exc:
@@ -810,9 +811,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     configured_streamers = [*args.streamer, args.streamers]
     streamers = _normalize_streamers(
-        configured_streamers
-        if any(str(value).strip() for value in configured_streamers)
-        else list(DEFAULT_STREAMERS)
+        configured_streamers if any(str(value).strip() for value in configured_streamers) else list(DEFAULT_STREAMERS)
     )
     try:
         if len(streamers) == 1:

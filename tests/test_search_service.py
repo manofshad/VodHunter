@@ -1,13 +1,14 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import numpy as np
-from search.models import AlignmentResult, FingerprintCandidate, SearchDateRange, SearchSegment
+
 from pipeline.nmfp_inference import NMFPExtractionMetrics, NMFPExtractionResult
+from search.models import AlignmentResult, FingerprintCandidate, SearchDateRange, SearchSegment
 from search.search_service import SearchService
 from storage.records import VideoRecord, VideoStatus
 
-class FakePreprocessor:
 
+class FakePreprocessor:
     def __init__(self) -> None:
         self.duration_limits: list[float | None] = []
 
@@ -28,8 +29,8 @@ class FakePreprocessor:
     def prepare_slowed(self, wav_path: str, speed: float) -> str:
         return f"{wav_path}@{speed:g}"
 
-class FakeQueryEmbedder:
 
+class FakeQueryEmbedder:
     def __init__(self, embeddings: np.ndarray, timestamps: np.ndarray):
         self.embeddings = embeddings
         self.timestamps = timestamps
@@ -38,16 +39,16 @@ class FakeQueryEmbedder:
     def embed(self, wav_path: str):
         return (self.embeddings, self.timestamps)
 
-class FakeAlignment:
 
+class FakeAlignment:
     def __init__(self, result: AlignmentResult):
         self.result = result
 
     def align_candidates(self, candidates, *, query_duration_seconds):
         return self.result
 
-class FakeStore:
 
+class FakeStore:
     def __init__(self):
         self.last_streamer: str | None = None
         self.last_creator_id: int | None = None
@@ -80,61 +81,77 @@ class FakeStore:
             return VideoRecord(
                 id=888,
                 creator_id=12,
-                url='https://www.twitch.tv/videos/888',
-                title='Second VOD',
+                url="https://www.twitch.tv/videos/888",
+                title="Second VOD",
                 thumbnail_url=None,
                 status=VideoStatus.SEARCHABLE,
                 processed=True,
                 streamed_at=None,
-                creator_name='xqc',
-                creator_profile_image_url='https://cdn/xqc.png',
+                creator_name="xqc",
+                creator_profile_image_url="https://cdn/xqc.png",
             )
         return VideoRecord(
             id=777,
             creator_id=12,
-            url='https://www.twitch.tv/videos/2699020769',
-            title='Sample title',
-            thumbnail_url='https://static-cdn.jtvnw.net/cf_vods/thumb-320x180.jpg',
+            url="https://www.twitch.tv/videos/2699020769",
+            title="Sample title",
+            thumbnail_url="https://static-cdn.jtvnw.net/cf_vods/thumb-320x180.jpg",
             status=VideoStatus.SEARCHABLE,
             processed=True,
             streamed_at=None,
-            creator_name='xqc',
-            creator_profile_image_url='https://cdn/xqc.png',
+            creator_name="xqc",
+            creator_profile_image_url="https://cdn/xqc.png",
         )
 
-class TestSearchService:
 
+class TestSearchService:
     def test_found_result_includes_timestamp_url(self) -> None:
         store = FakeStore()
         segment = SearchSegment(0.0, 0.5, 777, 1368.0, 1368.5, 0.9, 1.0, 1368.0, 0.9, 1.0, 1, 1)
-        service = SearchService(videos=store, fingerprints=store, preprocessor=FakePreprocessor(), query_embedder=FakeQueryEmbedder(embeddings=np.array([[0.1, 0.2]], dtype=np.float32), timestamps=np.array([0.0], dtype=np.float32)), alignment=FakeAlignment(AlignmentResult(found=True, video_id=777, timestamp_seconds=1368, score=0.9, reason='ok', segments=[segment], query_duration_seconds=0.5)))
+        service = SearchService(
+            videos=store,
+            fingerprints=store,
+            preprocessor=FakePreprocessor(),
+            query_embedder=FakeQueryEmbedder(
+                embeddings=np.array([[0.1, 0.2]], dtype=np.float32), timestamps=np.array([0.0], dtype=np.float32)
+            ),
+            alignment=FakeAlignment(
+                AlignmentResult(
+                    found=True,
+                    video_id=777,
+                    timestamp_seconds=1368,
+                    score=0.9,
+                    reason="ok",
+                    segments=[segment],
+                    query_duration_seconds=0.5,
+                )
+            ),
+        )
         stage_timings: list[tuple[str, int]] = []
         execution = service.search_file(
-            'clip.mp4',
-            'xQc',
-            on_stage_timing=lambda stage, duration_ms: stage_timings.append(
-                (stage, duration_ms)
-            ),
+            "clip.mp4",
+            "xQc",
+            on_stage_timing=lambda stage, duration_ms: stage_timings.append((stage, duration_ms)),
         )
         result = execution.result
         assert result.found
-        assert store.last_streamer == 'xqc'
+        assert store.last_streamer == "xqc"
         assert store.last_creator_id == 12
         assert store.last_date_range is None
-        assert result.video_url_at_timestamp == 'https://www.twitch.tv/videos/2699020769?t=22m48s'
-        assert result.thumbnail_url == 'https://static-cdn.jtvnw.net/cf_vods/thumb-320x180.jpg'
-        assert result.profile_image_url == 'https://cdn/xqc.png'
+        assert result.video_url_at_timestamp == "https://www.twitch.tv/videos/2699020769?t=22m48s"
+        assert result.thumbnail_url == "https://static-cdn.jtvnw.net/cf_vods/thumb-320x180.jpg"
+        assert result.profile_image_url == "https://cdn/xqc.png"
         assert len(result.sources) == 1
-        assert result.sources[0].title == 'Sample title'
+        assert result.sources[0].title == "Sample title"
         assert result.sources[0].video_url_at_timestamp == result.video_url_at_timestamp
         assert result.sources[0].segments[0].video_url_at_timestamp == result.video_url_at_timestamp
         assert execution.metadata.found_match is True
         assert execution.metadata.matched_video_id == 777
         assert {stage for stage, _ in stage_timings} == {
-            'audio_preprocess',
-            'fingerprint',
-            'vector_retrieval',
-            'alignment',
+            "audio_preprocess",
+            "fingerprint",
+            "vector_retrieval",
+            "alignment",
         }
 
     def test_groups_segments_by_vod_and_uses_each_vods_strongest_segment(self) -> None:
@@ -186,7 +203,7 @@ class TestSearchService:
             video_id=777,
             timestamp_seconds=200,
             score=0.8,
-            reason='ok',
+            reason="ok",
             segments=[first_vod_early, first_vod_strong, second_vod_segment],
             query_duration_seconds=21.0,
         )
@@ -201,47 +218,71 @@ class TestSearchService:
             alignment=FakeAlignment(alignment),
         )
 
-        result = service.search_file('clip.mp4', 'xqc').result
+        result = service.search_file("clip.mp4", "xqc").result
 
         assert [source.video_id for source in result.sources] == [777, 888]
-        assert result.sources[0].title == 'Sample title'
-        assert result.sources[0].video_url_at_timestamp == 'https://www.twitch.tv/videos/2699020769?t=3m20s'
+        assert result.sources[0].title == "Sample title"
+        assert result.sources[0].video_url_at_timestamp == "https://www.twitch.tv/videos/2699020769?t=3m20s"
         assert [segment.vod_start for segment in result.sources[0].segments] == [100.0, 200.0]
-        assert result.sources[1].title == 'Second VOD'
-        assert result.sources[1].video_url_at_timestamp == 'https://www.twitch.tv/videos/888?t=8m20s'
+        assert result.sources[1].title == "Second VOD"
+        assert result.sources[1].video_url_at_timestamp == "https://www.twitch.tv/videos/888?t=8m20s"
 
     def test_not_found_result_has_no_timestamp_url(self) -> None:
-        service = SearchService(videos=FakeStore(), fingerprints=FakeStore(), preprocessor=FakePreprocessor(), query_embedder=FakeQueryEmbedder(embeddings=np.array([[0.1, 0.2]], dtype=np.float32), timestamps=np.array([0.0], dtype=np.float32)), alignment=FakeAlignment(AlignmentResult(found=False, reason='No aligned match found')))
-        execution = service.search_file('clip.mp4', 'xqc')
+        service = SearchService(
+            videos=FakeStore(),
+            fingerprints=FakeStore(),
+            preprocessor=FakePreprocessor(),
+            query_embedder=FakeQueryEmbedder(
+                embeddings=np.array([[0.1, 0.2]], dtype=np.float32), timestamps=np.array([0.0], dtype=np.float32)
+            ),
+            alignment=FakeAlignment(AlignmentResult(found=False, reason="No aligned match found")),
+        )
+        execution = service.search_file("clip.mp4", "xqc")
         result = execution.result
         assert not result.found
         assert result.video_url_at_timestamp is None
         assert execution.metadata.found_match is False
-        assert execution.metadata.result_reason == 'No aligned match found'
+        assert execution.metadata.result_reason == "No aligned match found"
 
     def test_missing_streamer_returns_not_found_before_knn(self) -> None:
 
         class MissingStore(FakeStore):
-
             def get_creator_id_by_name(self, name: str):
                 self.last_streamer = name
-                return None
+                return
+
         store = MissingStore()
-        service = SearchService(videos=store, fingerprints=store, preprocessor=FakePreprocessor(), query_embedder=FakeQueryEmbedder(embeddings=np.array([[0.1, 0.2]], dtype=np.float32), timestamps=np.array([0.0], dtype=np.float32)), alignment=FakeAlignment(AlignmentResult(found=False, reason='No aligned match found')))
-        execution = service.search_file('clip.mp4', 'xqc')
+        service = SearchService(
+            videos=store,
+            fingerprints=store,
+            preprocessor=FakePreprocessor(),
+            query_embedder=FakeQueryEmbedder(
+                embeddings=np.array([[0.1, 0.2]], dtype=np.float32), timestamps=np.array([0.0], dtype=np.float32)
+            ),
+            alignment=FakeAlignment(AlignmentResult(found=False, reason="No aligned match found")),
+        )
+        execution = service.search_file("clip.mp4", "xqc")
         result = execution.result
         assert not result.found
-        assert result.reason == 'No indexed clips found for streamer: xqc'
+        assert result.reason == "No indexed clips found for streamer: xqc"
         assert execution.metadata.vector_query_duration_ms is None
 
     def test_passes_date_range_to_vector_query(self) -> None:
         store = FakeStore()
         date_range = SearchDateRange(
-            streamed_from=datetime(2026, 4, 1, tzinfo=timezone.utc),
-            streamed_to=datetime(2026, 4, 8, tzinfo=timezone.utc),
+            streamed_from=datetime(2026, 4, 1, tzinfo=UTC),
+            streamed_to=datetime(2026, 4, 8, tzinfo=UTC),
         )
-        service = SearchService(videos=store, fingerprints=store, preprocessor=FakePreprocessor(), query_embedder=FakeQueryEmbedder(embeddings=np.array([[0.1, 0.2]], dtype=np.float32), timestamps=np.array([0.0], dtype=np.float32)), alignment=FakeAlignment(AlignmentResult(found=False, reason='No aligned match found')))
-        service.search_file('clip.mp4', 'xqc', date_range=date_range)
+        service = SearchService(
+            videos=store,
+            fingerprints=store,
+            preprocessor=FakePreprocessor(),
+            query_embedder=FakeQueryEmbedder(
+                embeddings=np.array([[0.1, 0.2]], dtype=np.float32), timestamps=np.array([0.0], dtype=np.float32)
+            ),
+            alignment=FakeAlignment(AlignmentResult(found=False, reason="No aligned match found")),
+        )
+        service.search_file("clip.mp4", "xqc", date_range=date_range)
         assert store.last_date_range == date_range
 
     def test_records_nmfp_worker_metrics_and_exact_index_identity(self) -> None:
@@ -307,7 +348,6 @@ class TestSearchService:
 
 
 class SequenceAlignment:
-
     def __init__(self, *results: AlignmentResult):
         self.results = list(results)
         self.durations: list[float] = []
@@ -323,7 +363,8 @@ def _speed_recovery_service(alignment, preprocessor=None, embedder=None) -> Sear
         videos=store,
         fingerprints=store,
         preprocessor=preprocessor or FakePreprocessor(),
-        query_embedder=embedder or FakeQueryEmbedder(
+        query_embedder=embedder
+        or FakeQueryEmbedder(
             embeddings=np.ones((4, 2), dtype=np.float32),
             timestamps=np.arange(4, dtype=np.float32) * 0.5,
         ),
@@ -335,23 +376,23 @@ def _speed_recovery_service(alignment, preprocessor=None, embedder=None) -> Sear
 def test_unmatched_clip_is_retried_slowed_down_and_reported_in_clip_time() -> None:
     slowed_segment = SearchSegment(2.6, 13.0, 777, 1002.6, 1013.0, 0.7, 7.0, 1000.0, 0.8, 1.0, 21, 15)
     alignment = SequenceAlignment(
-        AlignmentResult(found=False, reason='No aligned match found'),
-        AlignmentResult(found=False, reason='No aligned match found'),
+        AlignmentResult(found=False, reason="No aligned match found"),
+        AlignmentResult(found=False, reason="No aligned match found"),
         AlignmentResult(
             found=True,
             video_id=777,
             timestamp_seconds=1003,
             score=0.7,
             ranking_score=7.0,
-            reason='Accepted 1 supported segment; primary has 21 fingerprints',
+            reason="Accepted 1 supported segment; primary has 21 fingerprints",
             segments=[slowed_segment],
         ),
     )
     stage_timings: list[str] = []
 
     execution = _speed_recovery_service(alignment).search_file(
-        'clip.mp4',
-        'xqc',
+        "clip.mp4",
+        "xqc",
         query_duration_seconds=10.0,
         on_stage_timing=lambda stage, _ms: stage_timings.append(stage),
     )
@@ -364,11 +405,10 @@ def test_unmatched_clip_is_retried_slowed_down_and_reported_in_clip_time() -> No
         (2.0, 10.0, 1002.6, 1013.0)
     ]
     assert [(r.query_start, r.query_end) for r in result.unmatched_ranges] == [(0.0, 2.0)]
-    assert result.reason.endswith('matched after undoing a 1.3x speed-up')
-    assert 'speed_recovery' in stage_timings
+    assert result.reason.endswith("matched after undoing a 1.3x speed-up")
+    assert "speed_recovery" in stage_timings
     assert execution.metadata.segment_count == 1
     assert result.segments[0].offset_seconds == result.segments[0].vod_start - result.segments[0].query_start
-    # One candidate per pass: the original search and both slowed retries.
     assert execution.metadata.candidate_count == 3
 
 
@@ -380,20 +420,17 @@ def test_weak_slowed_match_is_not_accepted() -> None:
         score=0.2,
         segments=[SearchSegment(0.0, 4.0, 777, 1000.0, 1004.0, 0.2, 1.0, 1000.0, 0.5, 1.0, 8, 0)],
     )
-    alignment = SequenceAlignment(
-        AlignmentResult(found=False, reason='No aligned match found'), weak, weak
-    )
+    alignment = SequenceAlignment(AlignmentResult(found=False, reason="No aligned match found"), weak, weak)
 
-    result = _speed_recovery_service(alignment).search_file('clip.mp4', 'xqc').result
+    result = _speed_recovery_service(alignment).search_file("clip.mp4", "xqc").result
 
     assert not result.found
-    assert result.reason == 'No aligned match found'
+    assert result.reason == "No aligned match found"
 
 
 def test_silent_query_windows_are_not_searched() -> None:
 
     class HalfSilentPreprocessor(FakePreprocessor):
-
         def audible_window_mask(self, wav_path: str) -> np.ndarray:
             return np.array([False, True, True, False])
 
@@ -413,11 +450,11 @@ def test_silent_query_windows_are_not_searched() -> None:
             embeddings=np.ones((4, 2), dtype=np.float32),
             timestamps=np.arange(4, dtype=np.float32) * 0.5,
         ),
-        alignment=FakeAlignment(AlignmentResult(found=False, reason='No aligned match found')),
+        alignment=FakeAlignment(AlignmentResult(found=False, reason="No aligned match found")),
         speed_recovery_factors=(),
     )
 
-    execution = service.search_file('clip.mp4', 'xqc')
+    execution = service.search_file("clip.mp4", "xqc")
 
     assert RecordingStore.searched_timestamps == [0.5, 1.0]
     assert execution.metadata.query_fingerprint_count == 2

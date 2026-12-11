@@ -1,13 +1,9 @@
-"""Provision creator-scoped partitions for fingerprint embeddings."""
-
 from __future__ import annotations
 
 from storage.database import PostgresDatabase
 
 
 class EmbeddingPartitionRepository:
-    """Create the LIST partition and HNSW index for one approved creator."""
-
     def __init__(self, database: PostgresDatabase) -> None:
         self.database = database
 
@@ -42,9 +38,7 @@ class EmbeddingPartitionRepository:
                 )
                 parent_row = cur.fetchone()
                 if parent_row is None or str(parent_row[0]) != "p":
-                    raise RuntimeError(
-                        "fingerprint_embeddings is not LIST-partitioned; run Alembic migrations"
-                    )
+                    raise RuntimeError("fingerprint_embeddings is not LIST-partitioned; run Alembic migrations")
 
                 cur.execute(
                     """

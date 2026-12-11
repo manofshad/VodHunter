@@ -1,25 +1,22 @@
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 import logging
-from threading import local
 import time
+from concurrent.futures import ThreadPoolExecutor
+from threading import local
 
 import numpy as np
 
 from pipeline.embedder import Embedder
 
-
 logger = logging.getLogger("uvicorn.error")
 
 
 def _duration_ms(seconds: float) -> int:
-    return max(0, int(round(float(seconds) * 1000.0)))
+    return max(0, round(float(seconds) * 1000.0))
 
 
 class LocalQueryEmbedder:
-    """FIFO adapter that gives one resident NMFP model a single consumer."""
-
     def __init__(self, embedder: Embedder):
         self.embedder = embedder
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="nmfp-query")

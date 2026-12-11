@@ -1,21 +1,20 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 import getpass
 import logging
 import os
-from pathlib import Path
 import shutil
 import tempfile
-from threading import BoundedSemaphore, Lock
 import unicodedata
 import uuid
+from dataclasses import dataclass
+from pathlib import Path
+from threading import BoundedSemaphore, Lock
 
-from starlette.datastructures import UploadFile
 from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile
 
 from backend.services.media_duration import UPLOAD_CONTAINER_NAMES
-
 
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024
 MAX_MULTIPART_BYTES = 101 * 1024 * 1024
@@ -42,10 +41,12 @@ def _try_lock(handle) -> bool:
     try:
         if os.name == "nt":
             import msvcrt
+
             handle.seek(0)
             msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
         else:
             import fcntl
+
             fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         return True
     except OSError:
@@ -55,10 +56,12 @@ def _try_lock(handle) -> bool:
 def _unlock(handle) -> None:
     if os.name == "nt":
         import msvcrt
+
         handle.seek(0)
         msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
     else:
         import fcntl
+
         fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
@@ -117,7 +120,9 @@ class UploadedClipStore:
             filename = _display_filename(upload.filename)
             with self._lock:
                 if self._closed or not self._slots.acquire(blocking=False):
-                    raise UploadError("UPLOAD_CAPACITY_EXCEEDED", "Too many uploaded searches are active. Try again shortly.", 429)
+                    raise UploadError(
+                        "UPLOAD_CAPACITY_EXCEEDED", "Too many uploaded searches are active. Try again shortly.", 429
+                    )
                 reserved = True
                 path = self.directory / f"{uuid.uuid4().hex}{Path(filename).suffix.lower()}"
                 self._owned.add(path)

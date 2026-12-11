@@ -13,16 +13,35 @@ const savedDown = { rating: "down", updated_at: "2026-10-12T12:01:00Z" } satisfi
 const upButton = () => screen.getByRole("button", { name: "Thumbs up, correct match" });
 const downButton = () => screen.getByRole("button", { name: "Thumbs down, incorrect match" });
 const result: SearchResponse = {
-  found: true, streamer: "jason", profile_image_url: null, video_id: 7, video_url: null,
-  video_url_at_timestamp: null, thumbnail_url: null, title: "Matched VOD", timestamp_seconds: 100,
-  score: 0.9, reason: "match", sources: [], segments: [], unmatched_ranges: [], query_duration_seconds: 10,
+  found: true,
+  streamer: "jason",
+  profile_image_url: null,
+  video_id: 7,
+  video_url: null,
+  video_url_at_timestamp: null,
+  thumbnail_url: null,
+  title: "Matched VOD",
+  timestamp_seconds: 100,
+  score: 0.9,
+  reason: "match",
+  sources: [],
+  segments: [],
+  unmatched_ranges: [],
+  query_duration_seconds: 10,
 };
 
 beforeEach(() => vi.resetAllMocks());
 
 it("keeps the previous rating selected until the replacement is saved and disables both buttons", async () => {
-  let resolveSave: (value: SearchFeedbackResponse) => void = () => { throw new Error("Save not started"); };
-  vi.mocked(saveSearchFeedback).mockImplementation(() => new Promise(resolve => { resolveSave = resolve; }));
+  let resolveSave: (value: SearchFeedbackResponse) => void = () => {
+    throw new Error("Save not started");
+  };
+  vi.mocked(saveSearchFeedback).mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        resolveSave = resolve;
+      }),
+  );
   render(<MatchRating search={{ searchToken, feedback: savedUp }} />);
   fireEvent.click(downButton());
   expect(upButton().getAttribute("aria-pressed")).toBe("true");
@@ -48,12 +67,31 @@ it("retains the saved selection after failure and retries the attempted rating",
 });
 
 it("isolates a delayed save from the next result through the result token key", async () => {
-  let resolveSave: (value: SearchFeedbackResponse) => void = () => { throw new Error("Save not started"); };
-  vi.mocked(saveSearchFeedback).mockImplementation(() => new Promise(resolve => { resolveSave = resolve; }));
-  const { rerender } = render(<SearchResultCard result={result} submittedSource={null} completedSearchFeedback={{ searchToken, feedback: null }} />);
+  let resolveSave: (value: SearchFeedbackResponse) => void = () => {
+    throw new Error("Save not started");
+  };
+  vi.mocked(saveSearchFeedback).mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        resolveSave = resolve;
+      }),
+  );
+  const { rerender } = render(
+    <SearchResultCard
+      result={result}
+      submittedSource={null}
+      completedSearchFeedback={{ searchToken, feedback: null }}
+    />,
+  );
   fireEvent.click(upButton());
   const nextToken = "B".repeat(43);
-  rerender(<SearchResultCard result={result} submittedSource={null} completedSearchFeedback={{ searchToken: nextToken, feedback: savedDown }} />);
+  rerender(
+    <SearchResultCard
+      result={result}
+      submittedSource={null}
+      completedSearchFeedback={{ searchToken: nextToken, feedback: savedDown }}
+    />,
+  );
   await act(async () => resolveSave(savedUp));
   expect(downButton().getAttribute("aria-pressed")).toBe("true");
   expect(upButton().getAttribute("aria-pressed")).toBe("false");

@@ -38,7 +38,9 @@ function getSearchSources(result: SearchResponse): SearchSource[] {
     return {
       video_id: videoId,
       video_url: isPrimary ? result.video_url : null,
-      video_url_at_timestamp: isPrimary ? result.video_url_at_timestamp : sourceSegments[0]?.video_url_at_timestamp ?? null,
+      video_url_at_timestamp: isPrimary
+        ? result.video_url_at_timestamp
+        : (sourceSegments[0]?.video_url_at_timestamp ?? null),
       thumbnail_url: isPrimary ? result.thumbnail_url : null,
       title: isPrimary ? result.title : null,
       streamer: isPrimary ? result.streamer : null,
@@ -60,21 +62,22 @@ function SourceThumbnail({ source, href }: SourceThumbnailProps) {
     setThumbnailLoadFailed(false);
   }, [source.video_id, source.thumbnail_url]);
 
-  const content = source.thumbnail_url && !thumbnailLoadFailed ? (
-    <img
-      src={source.thumbnail_url}
-      alt={source.title ?? "Matched Twitch VOD thumbnail"}
-      loading="lazy"
-      className="h-full w-full object-cover"
-      onError={() => setThumbnailLoadFailed(true)}
-    />
-  ) : (
-    <div className="flex aspect-video items-center justify-center bg-gray-800">
-      <span className="rounded-full border border-gray-700 bg-gray-900 px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-gray-300">
-        Twitch VOD
-      </span>
-    </div>
-  );
+  const content =
+    source.thumbnail_url && !thumbnailLoadFailed ? (
+      <img
+        src={source.thumbnail_url}
+        alt={source.title ?? "Matched Twitch VOD thumbnail"}
+        loading="lazy"
+        className="h-full w-full object-cover"
+        onError={() => setThumbnailLoadFailed(true)}
+      />
+    ) : (
+      <div className="flex aspect-video items-center justify-center bg-gray-800">
+        <span className="rounded-full border border-gray-700 bg-gray-900 px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-gray-300">
+          Twitch VOD
+        </span>
+      </div>
+    );
 
   return (
     <div className="self-start overflow-hidden rounded-xl border border-gray-700 bg-gray-800">
@@ -173,9 +176,13 @@ export function SearchResultCard({ result, submittedSource, completedSearchFeedb
 
       {submittedSource ? (
         <div className="mt-5 border-t border-gray-700 pt-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gray-500">{submittedSource.kind === "upload" ? "Uploaded file" : "Clip link"}</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gray-500">
+            {submittedSource.kind === "upload" ? "Uploaded file" : "Clip link"}
+          </p>
           {submittedSource.kind === "upload" ? (
-            <p className="mt-1 truncate text-sm text-gray-300" title={submittedSource.filename}>{submittedSource.filename}</p>
+            <p className="mt-1 truncate text-sm text-gray-300" title={submittedSource.filename}>
+              {submittedSource.filename}
+            </p>
           ) : (
             <a
               href={submittedSource.url}

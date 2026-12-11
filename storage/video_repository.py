@@ -1,5 +1,3 @@
-"""Persistence operations for creators, videos, and video lifecycle state."""
-
 from __future__ import annotations
 
 from datetime import datetime
@@ -12,20 +10,16 @@ from storage.errors import (
     VideoOwnerMismatchError,
 )
 from storage.ingest_state_repository import IngestStateRepository
-from storage.records import SearchableStreamer, VodIngestStateRecord, VideoRecord, VideoStatus
+from storage.records import SearchableStreamer, VideoRecord, VideoStatus, VodIngestStateRecord
 
 
 class VideoRepository:
-    """Read and mutate creator/video records."""
-
     def __init__(self, database: PostgresDatabase) -> None:
         self.database = database
 
     @staticmethod
     def _normalize_video_status(status: str | VideoStatus) -> VideoStatus:
-        normalized_status = (
-            status.value if isinstance(status, VideoStatus) else str(status).strip().lower()
-        )
+        normalized_status = status.value if isinstance(status, VideoStatus) else str(status).strip().lower()
         try:
             return VideoStatus(normalized_status)
         except ValueError as exc:
@@ -185,9 +179,7 @@ class VideoRepository:
         status: str | VideoStatus | None = None,
     ) -> int:
         resolved_status = (
-            self._normalize_video_status(status)
-            if status is not None
-            else self._status_from_processed(processed)
+            self._normalize_video_status(status) if status is not None else self._status_from_processed(processed)
         )
         resolved_processed = self._processed_from_status(resolved_status)
         with self.database.connect() as conn:
@@ -312,9 +304,7 @@ class VideoRepository:
             raise VideoNotFoundError()
         return int(row[0]), self._normalize_video_status(str(row[1]))
 
-    def mark_source_unavailable(
-        self, expected: VodIngestStateRecord, *, stale_before: datetime
-    ) -> bool:
+    def mark_source_unavailable(self, expected: VodIngestStateRecord, *, stale_before: datetime) -> bool:
         with self.database.connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -451,8 +441,6 @@ class VideoRepository:
         return self._video_from_row(row, with_creator=True)
 
     def list_searchable_streamers(self) -> list[SearchableStreamer]:
-        # Both limits preserve correlated probes instead of allowing PostgreSQL
-        # to flatten them into a join over every fingerprint and embedding.
         with self.database.connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(

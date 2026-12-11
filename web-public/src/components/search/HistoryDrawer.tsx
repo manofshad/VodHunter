@@ -3,12 +3,7 @@ import { Check, Copy, History as HistoryIcon, X } from "lucide-react";
 
 import { AvatarImage } from "./AvatarImage";
 import { formatTimelineTime } from "./searchUtils";
-import {
-  displayClipUrl,
-  formatHistoryTime,
-  groupSearchHistory,
-  SearchHistoryEntry,
-} from "./searchHistory";
+import { displayClipUrl, formatHistoryTime, groupSearchHistory, SearchHistoryEntry } from "./searchHistory";
 
 interface HistoryDrawerProps {
   open: boolean;
@@ -56,9 +51,7 @@ function HistoryEntryRow({ entry, tabIndex, onOpenEntry }: HistoryEntryRowProps)
         />
 
         <div className="min-w-0 flex-1">
-          <p className="truncate text-xs font-semibold uppercase tracking-[0.16em] text-[#fb2844]">
-            {entry.streamer}
-          </p>
+          <p className="truncate text-xs font-semibold uppercase tracking-[0.16em] text-[#fb2844]">{entry.streamer}</p>
           <h3 className="mt-1 min-w-0 break-words text-base font-bold leading-tight text-white">
             <button
               type="button"
@@ -70,9 +63,14 @@ function HistoryEntryRow({ entry, tabIndex, onOpenEntry }: HistoryEntryRowProps)
               {entry.streamTitle}
             </button>
           </h3>
-          {entry.searchToken === null ? <p className="mt-1 text-xs text-gray-400">Search again to view results</p> : null}
+          {entry.searchToken === null ? (
+            <p className="mt-1 text-xs text-gray-400">Search again to view results</p>
+          ) : null}
           <div className="mt-1 flex min-w-0 items-center gap-1">
-            <p className="min-w-0 truncate text-sm text-gray-400" title={entry.source.kind === "link" ? entry.source.url : entry.source.filename}>
+            <p
+              className="min-w-0 truncate text-sm text-gray-400"
+              title={entry.source.kind === "link" ? entry.source.url : entry.source.filename}
+            >
               {entry.source.kind === "link" ? displayClipUrl(entry.source.url) : entry.source.filename}
             </p>
             {entry.source.kind === "link" ? (

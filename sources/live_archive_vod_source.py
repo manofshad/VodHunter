@@ -1,14 +1,14 @@
+import contextlib
 import os
 import shutil
 import subprocess
 import time
 from datetime import datetime
-from typing import Optional
 
 from pipeline.nmfp_inference import NMFP_HOP_SECONDS, NMFP_SAMPLE_RATE
+from services.twitch_monitor import TwitchMonitor
 from sources.audio_chunk import AudioChunk
 from sources.audio_source import AudioSource
-from services.twitch_monitor import TwitchMonitor
 from storage.ingest_state_repository import IngestStateRepository
 from storage.records import VideoStatus
 from storage.video_repository import VideoRepository
@@ -72,7 +72,7 @@ class LiveArchiveVODSource(AudioSource):
         self._started = True
         self._refresh_state(force=True)
 
-    def next_chunk(self) -> Optional[AudioChunk]:
+    def next_chunk(self) -> AudioChunk | None:
         if self._finished:
             return None
 
@@ -137,7 +137,9 @@ class LiveArchiveVODSource(AudioSource):
         self._last_refresh_at = now
         self._last_is_live = self.twitch_monitor.is_live(self.streamer)
 
-        self._user_profile = self.twitch_monitor.get_user_profile(self.streamer, force_refresh=self._user_profile is not None)
+        self._user_profile = self.twitch_monitor.get_user_profile(
+            self.streamer, force_refresh=self._user_profile is not None
+        )
         self._user_id = str(self._user_profile["id"])
         self._sync_creator_metadata_if_changed(self._user_profile)
 
@@ -159,10 +161,7 @@ class LiveArchiveVODSource(AudioSource):
                 self._clear_active_vod(mark_finished=True)
                 self.last_successful_poll_at = time.monotonic()
                 return
-            if (
-                existing_status == VideoStatus.REINDEX_REQUESTED.value
-                and self._vod_platform_id is not None
-            ):
+            if existing_status == VideoStatus.REINDEX_REQUESTED.value and self._vod_platform_id is not None:
                 self.ingest_states.delete(self._vod_platform_id)
                 if self.video_id is not None:
                     self.videos.update_video_metadata(
@@ -198,10 +197,8 @@ class LiveArchiveVODSource(AudioSource):
         raw_created_at = str(vod.get("created_at") or "").strip()
         streamed_at: datetime | None = None
         if raw_created_at:
-            try:
+            with contextlib.suppress(ValueError):
                 streamed_at = datetime.fromisoformat(raw_created_at.replace("Z", "+00:00"))
-            except ValueError:
-                pass
 
         creator_profile_image_url = None
         if self._user_profile is not None:
@@ -230,11 +227,7 @@ class LiveArchiveVODSource(AudioSource):
             )
         else:
             self.video_id = existing_video.id
-            existing_status = (
-                existing_video.status.value
-                if existing_video.status is not None
-                else None
-            )
+            existing_status = existing_video.status.value if existing_video.status is not None else None
             if existing_status in {
                 VideoStatus.DELETED.value,
                 VideoStatus.SEARCHABLE.value,
@@ -308,9 +301,8 @@ class LiveArchiveVODSource(AudioSource):
         if self.video_id is None:
             return
 
-        should_update_thumbnail = (
-            (self._vod_thumbnail_url is None and thumbnail_url is not None)
-            or (thumbnail_url is not None and thumbnail_url != self._vod_thumbnail_url)
+        should_update_thumbnail = (self._vod_thumbnail_url is None and thumbnail_url is not None) or (
+            thumbnail_url is not None and thumbnail_url != self._vod_thumbnail_url
         )
         should_update_title = title != self._vod_title
         if not should_update_title and not should_update_thumbnail:
@@ -331,8 +323,8 @@ class LiveArchiveVODSource(AudioSource):
         if not self.current_vod_url:
             raise RuntimeError("current_vod_url is not set")
 
-        start_milliseconds = int(round(float(start_seconds) * 1000.0))
-        duration_milliseconds = int(round(float(duration_seconds) * 1000.0))
+        start_milliseconds = round(float(start_seconds) * 1000.0)
+        duration_milliseconds = round(float(duration_seconds) * 1000.0)
         output_path = os.path.join(
             self.temp_dir,
             f"vod_{self._vod_platform_id}_{start_milliseconds:012d}_{duration_milliseconds:08d}.wav",
@@ -368,9 +360,7 @@ class LiveArchiveVODSource(AudioSource):
                 timeout=self.extract_timeout_seconds,
             )
         except subprocess.TimeoutExpired as exc:
-            raise RuntimeError(
-                f"ffmpeg timed out after {self.extract_timeout_seconds:.1f}s"
-            ) from exc
+            raise RuntimeError(f"ffmpeg timed out after {self.extract_timeout_seconds:.1f}s") from exc
         if result.returncode != 0:
             self._media_url = None
             self._media_url_resolved_at = 0.0
@@ -384,9 +374,7 @@ class LiveArchiveVODSource(AudioSource):
                     timeout=self.extract_timeout_seconds,
                 )
             except subprocess.TimeoutExpired as exc:
-                raise RuntimeError(
-                    f"ffmpeg timed out after {self.extract_timeout_seconds:.1f}s"
-                ) from exc
+                raise RuntimeError(f"ffmpeg timed out after {self.extract_timeout_seconds:.1f}s") from exc
             if result.returncode != 0:
                 message = result.stderr.strip() or "ffmpeg failed"
                 raise RuntimeError(f"Failed to extract VOD chunk: {message}")
@@ -413,9 +401,7 @@ class LiveArchiveVODSource(AudioSource):
                 timeout=self.metadata_timeout_seconds,
             )
         except subprocess.TimeoutExpired as exc:
-            raise RuntimeError(
-                f"yt-dlp timed out after {self.metadata_timeout_seconds:.1f}s"
-            ) from exc
+            raise RuntimeError(f"yt-dlp timed out after {self.metadata_timeout_seconds:.1f}s") from exc
         if result.returncode != 0:
             raise RuntimeError(f"yt-dlp failed: {result.stderr.strip()}")
 

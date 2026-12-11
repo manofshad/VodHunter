@@ -1,18 +1,15 @@
-"""Priority scheduling for callers sharing one process-resident embedder."""
-
 from __future__ import annotations
 
-from concurrent.futures import Future
-from dataclasses import dataclass, field
 import itertools
 import logging
+import time
+from concurrent.futures import Future
+from dataclasses import dataclass, field
 from queue import PriorityQueue
 from threading import Thread
-import time
 from typing import Any
 
 from pipeline.embedder import Embedder
-
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -33,8 +30,6 @@ class _InferenceRequest:
 
 
 class ScheduledEmbedder:
-    """Run extraction requests from many sessions through one FIFO consumer."""
-
     def __init__(self, embedder: Embedder):
         self.embedder = embedder
         self._queue: PriorityQueue[_InferenceRequest] = PriorityQueue()
@@ -50,7 +45,7 @@ class ScheduledEmbedder:
     def load(self) -> int:
         return self.embedder.load()
 
-    def client(self, *, priority: int, source_name: str) -> "ScheduledEmbedderClient":
+    def client(self, *, priority: int, source_name: str) -> ScheduledEmbedderClient:
         if self._closed:
             raise RuntimeError("scheduled embedder is closed")
         return ScheduledEmbedderClient(
@@ -131,8 +126,6 @@ class ScheduledEmbedder:
 
 
 class ScheduledEmbedderClient:
-    """Embedder-compatible view with a fixed scheduling priority."""
-
     def __init__(
         self,
         *,

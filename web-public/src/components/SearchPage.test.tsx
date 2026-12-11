@@ -144,7 +144,12 @@ function threeSegmentsInOneSourceResult(): SearchResponse {
 
 describe("SearchResultCard", () => {
   it("groups matched segments by source VOD and links each source to its strongest match", () => {
-    render(<SearchResultCard result={multiSegmentResult()} submittedSource={{ kind: "link", url: "https://tiktok.test/clip" }} />);
+    render(
+      <SearchResultCard
+        result={multiSegmentResult()}
+        submittedSource={{ kind: "link", url: "https://tiktok.test/clip" }}
+      />,
+    );
 
     expect(screen.getByRole("link", { name: "Matched stream" }).getAttribute("href")).toBe(
       "https://www.twitch.tv/videos/2848966623?t=5h49m30s",
@@ -215,12 +220,14 @@ describe("SearchResultCard", () => {
         href: "https://www.twitch.tv/videos/2848966623?t=1m40s",
       },
     ];
-    function expectMatch(match: typeof matches[number]) {
+    function expectMatch(match: (typeof matches)[number]) {
       const count = screen.getByText(`Match ${match.number} of 3`);
       expect(screen.getAllByRole("listitem").map((marker) => marker.getAttribute("aria-current"))).toEqual(
-        matches.map((candidate) => candidate.number === match.number ? "true" : null),
+        matches.map((candidate) => (candidate.number === match.number ? "true" : null)),
       );
-      const link = screen.getByRole("link", { name: `Open matched segment ${match.number} in Matched stream at ${match.vodStart}` });
+      const link = screen.getByRole("link", {
+        name: `Open matched segment ${match.number} in Matched stream at ${match.vodStart}`,
+      });
       expect(link.getAttribute("href")).toBe(match.href);
       expect(link.textContent).toBe(match.vodRange);
       const announcement = count.closest("[aria-live]");
@@ -253,25 +260,81 @@ describe("SearchResultCard", () => {
 
   it("traverses eight matches in clip order through repeated full cycles in both directions", () => {
     const matches = [
-      { query_start: 0, vod_start: 480, clipRange: "00:00:00–00:00:04", vodRange: "00:08:00–00:08:04", href: "https://www.twitch.tv/videos/2848966623?t=8m0s" },
-      { query_start: 5, vod_start: 60, clipRange: "00:00:05–00:00:09", vodRange: "00:01:00–00:01:04", href: "https://www.twitch.tv/videos/2848966623?t=1m0s" },
-      { query_start: 10, vod_start: 420, clipRange: "00:00:10–00:00:14", vodRange: "00:07:00–00:07:04", href: "https://www.twitch.tv/videos/2848966623?t=7m0s" },
-      { query_start: 15, vod_start: 120, clipRange: "00:00:15–00:00:19", vodRange: "00:02:00–00:02:04", href: "https://www.twitch.tv/videos/2848966623?t=2m0s" },
-      { query_start: 20, vod_start: 360, clipRange: "00:00:20–00:00:24", vodRange: "00:06:00–00:06:04", href: "https://www.twitch.tv/videos/2848966623?t=6m0s" },
-      { query_start: 25, vod_start: 180, clipRange: "00:00:25–00:00:29", vodRange: "00:03:00–00:03:04", href: "https://www.twitch.tv/videos/2848966623?t=3m0s" },
-      { query_start: 30, vod_start: 300, clipRange: "00:00:30–00:00:34", vodRange: "00:05:00–00:05:04", href: "https://www.twitch.tv/videos/2848966623?t=5m0s" },
-      { query_start: 35, vod_start: 240, clipRange: "00:00:35–00:00:39", vodRange: "00:04:00–00:04:04", href: "https://www.twitch.tv/videos/2848966623?t=4m0s" },
+      {
+        query_start: 0,
+        vod_start: 480,
+        clipRange: "00:00:00–00:00:04",
+        vodRange: "00:08:00–00:08:04",
+        href: "https://www.twitch.tv/videos/2848966623?t=8m0s",
+      },
+      {
+        query_start: 5,
+        vod_start: 60,
+        clipRange: "00:00:05–00:00:09",
+        vodRange: "00:01:00–00:01:04",
+        href: "https://www.twitch.tv/videos/2848966623?t=1m0s",
+      },
+      {
+        query_start: 10,
+        vod_start: 420,
+        clipRange: "00:00:10–00:00:14",
+        vodRange: "00:07:00–00:07:04",
+        href: "https://www.twitch.tv/videos/2848966623?t=7m0s",
+      },
+      {
+        query_start: 15,
+        vod_start: 120,
+        clipRange: "00:00:15–00:00:19",
+        vodRange: "00:02:00–00:02:04",
+        href: "https://www.twitch.tv/videos/2848966623?t=2m0s",
+      },
+      {
+        query_start: 20,
+        vod_start: 360,
+        clipRange: "00:00:20–00:00:24",
+        vodRange: "00:06:00–00:06:04",
+        href: "https://www.twitch.tv/videos/2848966623?t=6m0s",
+      },
+      {
+        query_start: 25,
+        vod_start: 180,
+        clipRange: "00:00:25–00:00:29",
+        vodRange: "00:03:00–00:03:04",
+        href: "https://www.twitch.tv/videos/2848966623?t=3m0s",
+      },
+      {
+        query_start: 30,
+        vod_start: 300,
+        clipRange: "00:00:30–00:00:34",
+        vodRange: "00:05:00–00:05:04",
+        href: "https://www.twitch.tv/videos/2848966623?t=5m0s",
+      },
+      {
+        query_start: 35,
+        vod_start: 240,
+        clipRange: "00:00:35–00:00:39",
+        vodRange: "00:04:00–00:04:04",
+        href: "https://www.twitch.tv/videos/2848966623?t=4m0s",
+      },
     ];
-    const segments = matches.map((match) => ({
-      query_start: match.query_start,
-      query_end: match.query_start + 4,
-      video_id: 2848966623,
-      vod_start: match.vod_start,
-      vod_end: match.vod_start + 4,
-      video_url_at_timestamp: match.href,
-      score: 0.8,
-    })).reverse();
-    render(<MatchedAreaTimeline segments={segments} sourceHref="https://www.twitch.tv/videos/2848966623?t=2m0s" sourceTitle="Matched stream" />);
+    const segments = matches
+      .map((match) => ({
+        query_start: match.query_start,
+        query_end: match.query_start + 4,
+        video_id: 2848966623,
+        vod_start: match.vod_start,
+        vod_end: match.vod_start + 4,
+        video_url_at_timestamp: match.href,
+        score: 0.8,
+      }))
+      .reverse();
+    render(
+      <MatchedAreaTimeline
+        segments={segments}
+        sourceHref="https://www.twitch.tv/videos/2848966623?t=2m0s"
+        sourceTitle="Matched stream"
+      />,
+    );
 
     const previous = screen.getByRole("button", { name: "Previous match" });
     const next = screen.getByRole("button", { name: "Next match" });
@@ -279,11 +342,13 @@ describe("SearchResultCard", () => {
       const match = matches[index];
       expect(screen.getByText(`Match ${index + 1} of 8`).textContent).toBe(`Match ${index + 1} of 8`);
       expect(screen.getByText(`Clip ${match.clipRange}`).textContent).toBe(`Clip ${match.clipRange}`);
-      const link = screen.getByRole("link", { name: new RegExp(`^Open matched segment ${index + 1} in Matched stream at `) });
+      const link = screen.getByRole("link", {
+        name: new RegExp(`^Open matched segment ${index + 1} in Matched stream at `),
+      });
       expect(link.getAttribute("href")).toBe(match.href);
       expect(link.textContent).toBe(match.vodRange);
       expect(screen.getAllByRole("listitem").map((marker) => marker.getAttribute("aria-current"))).toEqual(
-        matches.map((_, candidateIndex) => candidateIndex === index ? "true" : null),
+        matches.map((_, candidateIndex) => (candidateIndex === index ? "true" : null)),
       );
       expect(previous.hasAttribute("disabled")).toBe(false);
       expect(next.hasAttribute("disabled")).toBe(false);
@@ -333,7 +398,9 @@ describe("SearchResultCard", () => {
       "Match 2, clip 00:00:12–00:00:16, VOD 06:20:38–06:20:42",
       "Match 3, clip 00:00:30–00:01:06, VOD 00:01:40–00:02:16",
     ]);
-    const positions = markers.map((marker) => parseFloat(marker.querySelector<HTMLElement>(".matched-area-marker")?.style.left ?? ""));
+    const positions = markers.map((marker) =>
+      parseFloat(marker.querySelector<HTMLElement>(".matched-area-marker")?.style.left ?? ""),
+    );
     expect(positions[2]).toBeLessThan(positions[0]);
     expect(positions[0]).toBeLessThan(positions[1]);
     fireEvent.click(screen.getByRole("button", { name: "Next match" }));
@@ -348,11 +415,17 @@ describe("SearchResultCard", () => {
       const next = within(source).getByRole("button", { name: "Next match" });
       expect(previous.hasAttribute("disabled")).toBe(true);
       expect(next.hasAttribute("disabled")).toBe(true);
-      const detailHref = within(source).getByRole("link", { name: /Open matched segment/ }).getAttribute("href");
+      const detailHref = within(source)
+        .getByRole("link", { name: /Open matched segment/ })
+        .getAttribute("href");
       fireEvent.click(previous);
       fireEvent.click(next);
       expect(within(source).getByText("Match 1 of 1")).toBeTruthy();
-      expect(within(source).getByRole("link", { name: /Open matched segment/ }).getAttribute("href")).toBe(detailHref);
+      expect(
+        within(source)
+          .getByRole("link", { name: /Open matched segment/ })
+          .getAttribute("href"),
+      ).toBe(detailHref);
     }
   });
 
@@ -370,11 +443,23 @@ describe("SearchResultCard", () => {
 
   it("resets a choice when the source URL changes even with retained segment objects", () => {
     const source = threeSegmentsInOneSourceResult().sources[0];
-    const { rerender } = render(<MatchedAreaTimeline segments={source.segments} sourceHref={source.video_url_at_timestamp} sourceTitle="Matched stream" />);
+    const { rerender } = render(
+      <MatchedAreaTimeline
+        segments={source.segments}
+        sourceHref={source.video_url_at_timestamp}
+        sourceTitle="Matched stream"
+      />,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Previous match" }));
     expect(screen.getByText("Match 1 of 3")).toBeTruthy();
 
-    rerender(<MatchedAreaTimeline segments={source.segments} sourceHref="https://www.twitch.tv/videos/2848966623?t=1m40s" sourceTitle="Matched stream" />);
+    rerender(
+      <MatchedAreaTimeline
+        segments={source.segments}
+        sourceHref="https://www.twitch.tv/videos/2848966623?t=1m40s"
+        sourceTitle="Matched stream"
+      />,
+    );
     expect(screen.getByText("Match 3 of 3")).toBeTruthy();
     expect(screen.getByRole("listitem", { name: /Match 3, clip/ }).getAttribute("aria-current")).toBe("true");
     expect(screen.getByRole("link", { name: /Open matched segment 3/ }).getAttribute("href")).toBe(
@@ -383,12 +468,20 @@ describe("SearchResultCard", () => {
   });
 
   it("preserves a choice when legacy source fallback arrays are rebuilt on rerender", () => {
-    const result = { ...threeSegmentsInOneSourceResult(), sources: [], video_url_at_timestamp: "https://www.twitch.tv/videos/2848966623?t=6h20m38s" };
-    const { rerender } = render(<SearchResultCard result={result} submittedSource={{ kind: "link", url: "https://tiktok.test/first" }} />);
+    const result = {
+      ...threeSegmentsInOneSourceResult(),
+      sources: [],
+      video_url_at_timestamp: "https://www.twitch.tv/videos/2848966623?t=6h20m38s",
+    };
+    const { rerender } = render(
+      <SearchResultCard result={result} submittedSource={{ kind: "link", url: "https://tiktok.test/first" }} />,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Previous match" }));
     expect(screen.getByText("Match 1 of 3")).toBeTruthy();
 
-    rerender(<SearchResultCard result={result} submittedSource={{ kind: "link", url: "https://tiktok.test/updated" }} />);
+    rerender(
+      <SearchResultCard result={result} submittedSource={{ kind: "link", url: "https://tiktok.test/updated" }} />,
+    );
     expect(screen.getByText("Match 1 of 3")).toBeTruthy();
     expect(screen.getByRole("link", { name: /Open matched segment 1/ }).getAttribute("href")).toBe(
       "https://www.twitch.tv/videos/2848966623?t=5h49m30s",
@@ -413,10 +506,16 @@ describe("SearchResultCard", () => {
     fireEvent.click(within(firstSource).getByRole("button", { name: "Previous match" }));
     expect(within(firstSource).getByText("Match 1 of 3")).toBeTruthy();
     expect(within(secondSource).getByText("Match 2 of 2")).toBeTruthy();
-    expect(within(secondSource).getByRole("listitem", { name: /Match 2, clip/ }).getAttribute("aria-current")).toBe("true");
-    expect(within(secondSource).getByRole("link", { name: /Open matched segment 2/ }).getAttribute("href")).toBe(
-      "https://www.twitch.tv/videos/2848966624?t=5h54m35s",
-    );
+    expect(
+      within(secondSource)
+        .getByRole("listitem", { name: /Match 2, clip/ })
+        .getAttribute("aria-current"),
+    ).toBe("true");
+    expect(
+      within(secondSource)
+        .getByRole("link", { name: /Open matched segment 2/ })
+        .getAttribute("href"),
+    ).toBe("https://www.twitch.tv/videos/2848966624?t=5h54m35s");
 
     fireEvent.click(within(secondSource).getByRole("button", { name: "Previous match" }));
     expect(within(secondSource).getByText("Match 1 of 2")).toBeTruthy();
@@ -431,7 +530,13 @@ describe("SearchResultCard", () => {
 
   it("falls back to clip order when the source URL is absent from the segments", () => {
     const source = threeSegmentsInOneSourceResult().sources[0];
-    render(<MatchedAreaTimeline segments={source.segments} sourceHref="https://www.twitch.tv/videos/2848966623?t=unknown" sourceTitle="Matched stream" />);
+    render(
+      <MatchedAreaTimeline
+        segments={source.segments}
+        sourceHref="https://www.twitch.tv/videos/2848966623?t=unknown"
+        sourceTitle="Matched stream"
+      />,
+    );
     expect(screen.getByText("Match 1 of 3")).toBeTruthy();
     expect(screen.getByRole("link", { name: /Open matched segment 1/ }).getAttribute("href")).toBe(
       "https://www.twitch.tv/videos/2848966623?t=5h49m30s",
@@ -439,7 +544,12 @@ describe("SearchResultCard", () => {
   });
 
   it("does not render unmatched query ranges", () => {
-    render(<SearchResultCard result={multiSegmentResult()} submittedSource={{ kind: "link", url: "https://tiktok.test/clip" }} />);
+    render(
+      <SearchResultCard
+        result={multiSegmentResult()}
+        submittedSource={{ kind: "link", url: "https://tiktok.test/clip" }}
+      />,
+    );
 
     expect(screen.queryByRole("heading", { name: "Unmatched clip ranges" })).toBeNull();
     expect(screen.queryByText("00:00:00–00:00:07.5")).toBeNull();
@@ -469,17 +579,32 @@ describe("SearchResultCard", () => {
   });
 
   it("offers one rating for a successful multi-source search", () => {
-    render(<SearchFeedback requestError={null} submitting={false} activeSearchStage={null}
-      result={multiSegmentResult()} submittedSource={{ kind: "link", url: "https://tiktok.test/clip" }}
-      completedSearchFeedback={{ searchToken: "A".repeat(43), feedback: null }} />);
+    render(
+      <SearchFeedback
+        requestError={null}
+        submitting={false}
+        activeSearchStage={null}
+        result={multiSegmentResult()}
+        submittedSource={{ kind: "link", url: "https://tiktok.test/clip" }}
+        completedSearchFeedback={{ searchToken: "A".repeat(43), feedback: null }}
+      />,
+    );
     expect(screen.getAllByRole("group", { name: "Rate this match" })).toHaveLength(1);
     expect(screen.getAllByRole("button", { name: "Thumbs up, correct match" })).toHaveLength(1);
     expect(screen.getAllByText("Match 1 of 1")).toHaveLength(2);
   });
 
   it.each([true, false])("hides rating while searching or without an authenticated completed token", (submitting) => {
-    render(<SearchFeedback requestError={null} submitting={submitting} activeSearchStage="validating"
-      result={multiSegmentResult()} submittedSource={{ kind: "link", url: "https://tiktok.test/clip" }} completedSearchFeedback={null} />);
+    render(
+      <SearchFeedback
+        requestError={null}
+        submitting={submitting}
+        activeSearchStage="validating"
+        result={multiSegmentResult()}
+        submittedSource={{ kind: "link", url: "https://tiktok.test/clip" }}
+        completedSearchFeedback={null}
+      />,
+    );
     expect(screen.queryByRole("group", { name: "Rate this match" })).toBeNull();
   });
 });
@@ -487,16 +612,40 @@ describe("SearchResultCard", () => {
 describe("SearchFeedback", () => {
   it("resets carousel selection across a new search submission", () => {
     const result = threeSegmentsInOneSourceResult();
-    const { rerender } = render(<SearchFeedback requestError={null} submitting={false} activeSearchStage={null}
-      result={result} submittedSource={{ kind: "link", url: "https://tiktok.test/first" }} completedSearchFeedback={null} />);
+    const { rerender } = render(
+      <SearchFeedback
+        requestError={null}
+        submitting={false}
+        activeSearchStage={null}
+        result={result}
+        submittedSource={{ kind: "link", url: "https://tiktok.test/first" }}
+        completedSearchFeedback={null}
+      />,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Previous match" }));
     expect(screen.getByText("Match 1 of 3")).toBeTruthy();
 
-    rerender(<SearchFeedback requestError={null} submitting={true} activeSearchStage="validating"
-      result={null} submittedSource={{ kind: "link", url: "https://tiktok.test/second" }} completedSearchFeedback={null} />);
+    rerender(
+      <SearchFeedback
+        requestError={null}
+        submitting={true}
+        activeSearchStage="validating"
+        result={null}
+        submittedSource={{ kind: "link", url: "https://tiktok.test/second" }}
+        completedSearchFeedback={null}
+      />,
+    );
     expect(screen.queryByText("Match 1 of 3")).toBeNull();
-    rerender(<SearchFeedback requestError={null} submitting={false} activeSearchStage={null}
-      result={result} submittedSource={{ kind: "link", url: "https://tiktok.test/second" }} completedSearchFeedback={null} />);
+    rerender(
+      <SearchFeedback
+        requestError={null}
+        submitting={false}
+        activeSearchStage={null}
+        result={result}
+        submittedSource={{ kind: "link", url: "https://tiktok.test/second" }}
+        completedSearchFeedback={null}
+      />,
+    );
     expect(screen.getByText("Match 2 of 3")).toBeTruthy();
   });
 
@@ -773,10 +922,14 @@ describe("StreamerPicker", () => {
   });
 });
 
-
 it("shows upload identity without an original-clip link and preserves match feedback", () => {
-  render(<SearchResultCard result={multiSegmentResult()} submittedSource={{ kind: "upload", filename: "downloaded-moment.mp4" }}
-    completedSearchFeedback={{ searchToken: "A".repeat(43), feedback: null }} />);
+  render(
+    <SearchResultCard
+      result={multiSegmentResult()}
+      submittedSource={{ kind: "upload", filename: "downloaded-moment.mp4" }}
+      completedSearchFeedback={{ searchToken: "A".repeat(43), feedback: null }}
+    />,
+  );
   expect(screen.getByText("Uploaded file")).toBeTruthy();
   expect(screen.getByText("downloaded-moment.mp4")).toBeTruthy();
   expect(screen.queryByRole("link", { name: "Open original clip" })).toBeNull();

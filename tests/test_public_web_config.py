@@ -1,6 +1,5 @@
 from pathlib import Path
 
-
 ROOT_DIR = Path(__file__).resolve().parents[1]
 
 
@@ -8,7 +7,7 @@ def test_nginx_public_template_proxies_api_and_rate_limits_search() -> None:
     nginx_template = (ROOT_DIR / "nginx.public.conf.template").read_text()
 
     assert "limit_req_zone $public_search_create_key zone=public_search:10m rate=6r/m;" in nginx_template
-    assert 'POST $binary_remote_addr;' in nginx_template
+    assert "POST $binary_remote_addr;" in nginx_template
     assert 'default "";' in nginx_template
     assert "location = /api/search/clip {" in nginx_template
     assert "limit_req zone=public_search burst=2 nodelay;" in nginx_template
@@ -17,14 +16,20 @@ def test_nginx_public_template_proxies_api_and_rate_limits_search() -> None:
     assert "return 404;" in nginx_template
     assert "proxy_pass ${PUBLIC_API_UPSTREAM};" in nginx_template
     assert "try_files $uri $uri/ /index.html;" in nginx_template
-    assert 'return 429 \'{"detail":{"code":"RATE_LIMITED","message":"Too many search requests. Please wait a moment and try again."}}\';' in nginx_template
+    assert (
+        'return 429 \'{"detail":{"code":"RATE_LIMITED","message":"Too many search requests. Please wait a moment and try again."}}\';'
+        in nginx_template
+    )
 
 
 def test_public_web_dockerfile_uses_templated_nginx_config() -> None:
     dockerfile = (ROOT_DIR / "Dockerfile.web-public").read_text()
 
     assert "COPY nginx.public.conf.template /etc/nginx/templates/default.conf.template" in dockerfile
-    assert "COPY docker/web-public/40-validate-public-api-upstream.sh /docker-entrypoint.d/40-validate-public-api-upstream.sh" in dockerfile
+    assert (
+        "COPY docker/web-public/40-validate-public-api-upstream.sh /docker-entrypoint.d/40-validate-public-api-upstream.sh"
+        in dockerfile
+    )
 
 
 def test_shortcut_downloads_use_apple_mime_type_and_missing_files_return_404() -> None:

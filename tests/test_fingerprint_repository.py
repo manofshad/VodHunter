@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
 import json
+from datetime import UTC, datetime
 
 import numpy as np
 import pytest
@@ -122,8 +122,8 @@ def test_query_fingerprint_candidates_batches_rows_and_retains_alignment_evidenc
     )
     store = build_fingerprint_repository(cursor)
     date_range = SearchDateRange(
-        streamed_from=datetime(2026, 4, 1, tzinfo=timezone.utc),
-        streamed_to=datetime(2026, 4, 8, tzinfo=timezone.utc),
+        streamed_from=datetime(2026, 4, 1, tzinfo=UTC),
+        streamed_to=datetime(2026, 4, 8, tzinfo=UTC),
     )
 
     candidates = store.query_fingerprint_candidates(
@@ -170,8 +170,8 @@ def test_query_fingerprint_candidates_batches_rows_and_retains_alignment_evidenc
         9,
         DEFAULT_NMFP_MODEL_VERSION,
         DEFAULT_NMFP_PREPROCESSING_VERSION,
-        datetime(2026, 4, 1, tzinfo=timezone.utc),
-        datetime(2026, 4, 8, tzinfo=timezone.utc),
+        datetime(2026, 4, 1, tzinfo=UTC),
+        datetime(2026, 4, 8, tzinfo=UTC),
         10,
     )
 
@@ -243,7 +243,7 @@ def test_schema_readiness_requires_partitioned_embedding_parent() -> None:
             return ("r",)
         return original_fetchone()
 
-    cursor.fetchone = fetchone  # type: ignore[method-assign]
+    cursor.fetchone = fetchone
 
     with pytest.raises(RuntimeError, match="not LIST-partitioned"):
         database.ensure_schema_ready()
@@ -276,8 +276,6 @@ def test_complete_search_job_persists_lossless_result_payload_and_metrics() -> N
         matched_timestamp_seconds=100,
         score=0.91,
     )
-    # Newer metadata fields are added by the production search-model wave. Set
-    # them dynamically so this storage test remains compatible during rollout.
     metadata.model_version = DEFAULT_NMFP_MODEL_VERSION
     metadata.preprocessing_version = DEFAULT_NMFP_PREPROCESSING_VERSION
     metadata.model_startup_duration_ms = 1200
@@ -389,9 +387,9 @@ def test_get_public_search_job_restores_nested_multi_segment_payload() -> None:
             55,
             "completed",
             None,
-            datetime(2026, 8, 24, tzinfo=timezone.utc),
-            datetime(2026, 8, 24, tzinfo=timezone.utc),
-            datetime(2026, 8, 24, tzinfo=timezone.utc),
+            datetime(2026, 8, 24, tzinfo=UTC),
+            datetime(2026, 8, 24, tzinfo=UTC),
+            datetime(2026, 8, 24, tzinfo=UTC),
             True,
             "alice",
             7,
@@ -443,9 +441,12 @@ def test_public_search_repository_stores_only_a_capability_hash() -> None:
     cursor = FakeCursor(row=(55,))
     store = build_search_job_repository(cursor)
     token = create_search_token()
-    assert store.create_public_search_job(search_token=token,
-                                          tiktok_url="https://www.tiktok.com/@u/video/1",
-                                          streamer="alice", creator_id=2) == 55
+    assert (
+        store.create_public_search_job(
+            search_token=token, tiktok_url="https://www.tiktok.com/@u/video/1", streamer="alice", creator_id=2
+        )
+        == 55
+    )
     query, params = cursor.executed[0]
     assert "access_token_hash" in query
     assert params[0] == hash_search_token(token)

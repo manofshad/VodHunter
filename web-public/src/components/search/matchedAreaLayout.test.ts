@@ -21,13 +21,21 @@ describe("layoutMatchedArea", () => {
     const layout = layoutMatchedArea({ segments });
 
     expect(layout.ticks).toEqual([90, 101.25, 112.5, 123.75, 135]);
-    expect(layout.markers.map(({ segment: match, index }) => [match.query_start, index])).toEqual([[0, 0], [12, 1], [30, 2]]);
-    const expectedTimes = [[120, 122, 124], [100, 102, 104], [102, 104, 106]];
+    expect(layout.markers.map(({ segment: match, index }) => [match.query_start, index])).toEqual([
+      [0, 0],
+      [12, 1],
+      [30, 2],
+    ]);
+    const expectedTimes = [
+      [120, 122, 124],
+      [100, 102, 104],
+      [102, 104, 106],
+    ];
     for (const [index, marker] of layout.markers.entries()) {
       const [start, midpoint, end] = expectedTimes[index];
-      expect(marker.start).toBeCloseTo((start - 90) / 45 * 100);
-      expect(marker.position).toBeCloseTo((midpoint - 90) / 45 * 100);
-      expect(marker.start + marker.duration).toBeCloseTo((end - 90) / 45 * 100);
+      expect(marker.start).toBeCloseTo(((start - 90) / 45) * 100);
+      expect(marker.position).toBeCloseTo(((midpoint - 90) / 45) * 100);
+      expect(marker.start + marker.duration).toBeCloseTo(((end - 90) / 45) * 100);
       expect(marker.position).toBeCloseTo(marker.start + marker.duration / 2);
     }
   });
@@ -37,6 +45,6 @@ describe("layoutMatchedArea", () => {
     const layout = layoutMatchedArea({ segments: [segment(0, 0, 4)] });
     expect(layout.ticks).toEqual([0, 3.5, 7, 10.5, 14]);
     expect(layout.markers[0].start).toBe(0);
-    expect(layout.markers[0].position).toBeCloseTo(2 / 14 * 100);
+    expect(layout.markers[0].position).toBeCloseTo((2 / 14) * 100);
   });
 });

@@ -1,12 +1,14 @@
 import http.client
 import logging
 import os
-import pytest
 import subprocess
 import tempfile
 import wave
 from types import SimpleNamespace
 from unittest.mock import patch
+
+import pytest
+
 from backend.services.remote_clip_downloader import (
     DownloadError,
     InvalidClipUrlError,
@@ -15,8 +17,8 @@ from backend.services.remote_clip_downloader import (
     validate_clip_url,
 )
 
-class TestRemoteClipDownloader:
 
+class TestRemoteClipDownloader:
     def test_tiktok_media_403_recovers_with_one_fresh_download(self, tmp_path, caplog) -> None:
         downloader = RemoteClipDownloader(temp_dir=str(tmp_path))
         clock = SimpleNamespace(now=100.0)
@@ -31,7 +33,10 @@ class TestRemoteClipDownloader:
                     file.write(b"partial")
                 clock.now += 7
                 return subprocess.CompletedProcess(
-                    cmd, 1, stdout="", stderr=(
+                    cmd,
+                    1,
+                    stdout="",
+                    stderr=(
                         "ERROR: unable to download video data: HTTP Error 403: Forbidden\n"
                         f"https://media.test/video?signature={secret}\nCookie: {secret}"
                     ),
@@ -69,7 +74,10 @@ class TestRemoteClipDownloader:
             with open(output.replace("%(ext)s", "mp4.part"), "wb") as file:
                 file.write(b"partial")
             return subprocess.CompletedProcess(
-                cmd, 1, stdout="", stderr=(
+                cmd,
+                1,
+                stdout="",
+                stderr=(
                     "ERROR: unable to download video data: HTTP Error 403: Forbidden\n"
                     "https://media.test/video?signature=retry-secret\nCookie: retry-secret"
                 ),
@@ -87,15 +95,30 @@ class TestRemoteClipDownloader:
         assert "media.test" not in caplog.text
         assert "Cookie:" not in caplog.text
 
-    @pytest.mark.parametrize("url, stderr", [
-        ("https://www.tiktok.com/@demo/video/1", "ERROR: [TikTok] 1: Unable to download webpage: HTTP Error 403: Forbidden"),
-        ("https://www.tiktok.com/@demo/video/1", "ERROR: unable to download video data: HTTP Error 404: Not Found"),
-        ("https://www.tiktok.com/@demo/video/1", "ERROR: unable to download video data: HTTP Error 429: Too Many Requests"),
-        ("https://www.tiktok.com/@demo/video/1", "ERROR: [TikTok] 1: Private video. Log in for access."),
-        ("https://www.tiktok.com/@demo/video/1", "WARNING: HTTP Error 403: Forbidden"),
-        ("https://www.youtube.com/shorts/BaW_jenozKc", "ERROR: unable to download video data: HTTP Error 403: Forbidden"),
-        ("https://www.instagram.com/reel/Cx123/", "ERROR: unable to download video data: HTTP Error 403: Forbidden"),
-    ])
+    @pytest.mark.parametrize(
+        "url, stderr",
+        [
+            (
+                "https://www.tiktok.com/@demo/video/1",
+                "ERROR: [TikTok] 1: Unable to download webpage: HTTP Error 403: Forbidden",
+            ),
+            ("https://www.tiktok.com/@demo/video/1", "ERROR: unable to download video data: HTTP Error 404: Not Found"),
+            (
+                "https://www.tiktok.com/@demo/video/1",
+                "ERROR: unable to download video data: HTTP Error 429: Too Many Requests",
+            ),
+            ("https://www.tiktok.com/@demo/video/1", "ERROR: [TikTok] 1: Private video. Log in for access."),
+            ("https://www.tiktok.com/@demo/video/1", "WARNING: HTTP Error 403: Forbidden"),
+            (
+                "https://www.youtube.com/shorts/BaW_jenozKc",
+                "ERROR: unable to download video data: HTTP Error 403: Forbidden",
+            ),
+            (
+                "https://www.instagram.com/reel/Cx123/",
+                "ERROR: unable to download video data: HTTP Error 403: Forbidden",
+            ),
+        ],
+    )
     def test_other_download_failures_do_not_retry(self, url, stderr, tmp_path) -> None:
         failed = subprocess.CompletedProcess([], 1, stdout="", stderr=stderr)
         downloader = RemoteClipDownloader(temp_dir=str(tmp_path))
@@ -111,7 +134,10 @@ class TestRemoteClipDownloader:
         def fake_run(cmd, **kwargs):
             clock.now += 91
             return subprocess.CompletedProcess(
-                cmd, 1, stdout="", stderr="ERROR: unable to download video data: HTTP Error 403: Forbidden",
+                cmd,
+                1,
+                stdout="",
+                stderr="ERROR: unable to download video data: HTTP Error 403: Forbidden",
             )
 
         with patch("backend.services.remote_clip_downloader.time.perf_counter", side_effect=lambda: clock.now):
@@ -136,7 +162,10 @@ class TestRemoteClipDownloader:
             if attempts == 2:
                 raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
             return subprocess.CompletedProcess(
-                cmd, 1, stdout="", stderr="ERROR: unable to download video data: HTTP Error 403: Forbidden",
+                cmd,
+                1,
+                stdout="",
+                stderr="ERROR: unable to download video data: HTTP Error 403: Forbidden",
             )
 
         with patch("backend.services.remote_clip_downloader.subprocess.run", side_effect=fake_run):
@@ -159,9 +188,7 @@ class TestRemoteClipDownloader:
         with patch("backend.services.remote_clip_downloader.subprocess.run", return_value=failure):
             with pytest.raises(DownloadError) as error:
                 downloader.download_clip("https://www.youtube.com/shorts/stUeIqtnRYs")
-        assert str(error.value) == (
-            "YouTube blocked VodHunter from downloading this Short. Please try again later."
-        )
+        assert str(error.value) == ("YouTube blocked VodHunter from downloading this Short. Please try again later.")
         assert "secret" not in caplog.text
         assert "cookies" not in caplog.text
 
@@ -182,25 +209,28 @@ class TestRemoteClipDownloader:
             if failure_kind == "process":
                 raise OSError(f"Cannot execute command {cmd}")
             return subprocess.CompletedProcess(
-                cmd, 1, stdout=proxy if failure_kind == "stdout" else "",
+                cmd,
+                1,
+                stdout=proxy if failure_kind == "stdout" else "",
                 stderr=proxy if failure_kind == "stderr" else "",
             )
 
         with patch("backend.services.remote_clip_downloader.subprocess.run", side_effect=fake_run):
             with pytest.raises(DownloadError) as error:
                 downloader.download_clip("https://www.youtube.com/shorts/stUeIqtnRYs")
-        assert str(error.value) == (
-            "VodHunter could not download this YouTube Short. Please try again later."
-        )
+        assert str(error.value) == ("VodHunter could not download this YouTube Short. Please try again later.")
         assert secret not in "".join(traceback.format_exception(error.value))
         assert secret not in caplog.text
         assert list(tmp_path.iterdir()) == []
 
-    @pytest.mark.parametrize("platform, url", [
-        ("youtube", "https://www.youtube.com/shorts/stUeIqtnRYs"),
-        ("instagram", "https://www.instagram.com/reel/Cx123/"),
-        ("tiktok", "https://www.tiktok.com/@demo/video/1"),
-    ])
+    @pytest.mark.parametrize(
+        "platform, url",
+        [
+            ("youtube", "https://www.youtube.com/shorts/stUeIqtnRYs"),
+            ("instagram", "https://www.instagram.com/reel/Cx123/"),
+            ("tiktok", "https://www.tiktok.com/@demo/video/1"),
+        ],
+    )
     def test_operator_proxy_applies_only_to_youtube(self, platform, url, tmp_path) -> None:
         proxy = "http://operator:secret@proxy.test:8080"
         downloader = RemoteClipDownloader(temp_dir=str(tmp_path), youtube_proxy_url=proxy)
@@ -227,10 +257,22 @@ class TestRemoteClipDownloader:
     @pytest.mark.parametrize(
         "url, platform, normalized",
         [
-            (" https://instagram.com/reel/Cx_123-abc/?igsh=tracking#fragment ", "instagram", "https://www.instagram.com/reel/Cx_123-abc/"),
+            (
+                " https://instagram.com/reel/Cx_123-abc/?igsh=tracking#fragment ",
+                "instagram",
+                "https://www.instagram.com/reel/Cx_123-abc/",
+            ),
             ("https://www.instagram.com/reels/Cx_123-abc", "instagram", "https://www.instagram.com/reels/Cx_123-abc"),
-            ("http://m.youtube.com/shorts/BaW_jenozKc?si=share", "youtube", "https://www.youtube.com/shorts/BaW_jenozKc"),
-            ("https://youtube.com/shorts/BaW_jenozKc/?list=playlist&t=12", "youtube", "https://www.youtube.com/shorts/BaW_jenozKc/"),
+            (
+                "http://m.youtube.com/shorts/BaW_jenozKc?si=share",
+                "youtube",
+                "https://www.youtube.com/shorts/BaW_jenozKc",
+            ),
+            (
+                "https://youtube.com/shorts/BaW_jenozKc/?list=playlist&t=12",
+                "youtube",
+                "https://www.youtube.com/shorts/BaW_jenozKc/",
+            ),
         ],
     )
     def test_detects_and_normalizes_reels_and_shorts(self, url, platform, normalized) -> None:
@@ -360,9 +402,9 @@ class TestRemoteClipDownloader:
 
     def test_validate_rejects_non_tiktok_host(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            downloader = RemoteClipDownloader(temp_dir=tmp)
+            RemoteClipDownloader(temp_dir=tmp)
             with pytest.raises(InvalidClipUrlError):
-                validate_clip_url('https://example.com/video')
+                validate_clip_url("https://example.com/video")
 
     def test_download_rejects_profile_before_invoking_ytdlp(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -376,10 +418,10 @@ class TestRemoteClipDownloader:
     def test_download_raises_when_ytdlp_fails(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             downloader = RemoteClipDownloader(temp_dir=tmp)
-            failed = subprocess.CompletedProcess(args=['yt-dlp'], returncode=1, stdout='', stderr='boom')
-            with patch('backend.services.remote_clip_downloader.subprocess.run', return_value=failed):
-                with pytest.raises(DownloadError, match="^boom$"):
-                    downloader.download_clip('https://www.tiktok.com/@demo/video/1')
+            failed = subprocess.CompletedProcess(args=["yt-dlp"], returncode=1, stdout="", stderr="boom")
+            with patch("backend.services.remote_clip_downloader.subprocess.run", return_value=failed):
+                with pytest.raises(DownloadError, match=r"^boom$"):
+                    downloader.download_clip("https://www.tiktok.com/@demo/video/1")
 
     @pytest.mark.parametrize(
         "stdout, stderr, category, stage, provider_status",
@@ -387,20 +429,34 @@ class TestRemoteClipDownloader:
             (
                 "ERROR: unable to download video data: HTTP Error 403: Forbidden",
                 "WARNING: earlier HTTP Error 429: Too Many Requests",
-                "http_error", "media", 403,
+                "http_error",
+                "media",
+                403,
             ),
             (
-                "", "WARNING: HTTP Error 403: Forbidden",
-                "provider_error", "unknown", None,
+                "",
+                "WARNING: HTTP Error 403: Forbidden",
+                "provider_error",
+                "unknown",
+                None,
             ),
             (
-                "", "ERROR: request failed for https://media.test/path/HTTP Error 403: Forbidden",
-                "provider_error", "unknown", None,
+                "",
+                "ERROR: request failed for https://media.test/path/HTTP Error 403: Forbidden",
+                "provider_error",
+                "unknown",
+                None,
             ),
         ],
     )
     def test_download_failure_diagnostics_use_http_error_lines(
-        self, tmp_path, stdout, stderr, category, stage, provider_status,
+        self,
+        tmp_path,
+        stdout,
+        stderr,
+        category,
+        stage,
+        provider_status,
     ) -> None:
         downloader = RemoteClipDownloader(temp_dir=str(tmp_path))
         failed = subprocess.CompletedProcess([], 2, stdout=stdout, stderr=stderr)
@@ -431,17 +487,17 @@ class TestRemoteClipDownloader:
         with tempfile.TemporaryDirectory() as tmp:
             downloader = RemoteClipDownloader(temp_dir=tmp)
             failed = subprocess.CompletedProcess(
-                args=["yt-dlp"], returncode=1, stdout="", stderr=stderr,
+                args=["yt-dlp"],
+                returncode=1,
+                stdout="",
+                stderr=stderr,
             )
             with patch("backend.services.remote_clip_downloader.subprocess.run", return_value=failed):
                 with pytest.raises(DownloadError) as error:
-                    downloader.download_clip(
-                        "https://www.tiktok.com/@realstableronaldo/video/7693712809221246222"
-                    )
+                    downloader.download_clip("https://www.tiktok.com/@realstableronaldo/video/7693712809221246222")
 
         assert str(error.value) == (
-            "This TikTok requires login, so VodHunter cannot download it. "
-            "Try a publicly accessible TikTok video."
+            "This TikTok requires login, so VodHunter cannot download it. Try a publicly accessible TikTok video."
         )
         assert "tiktok_download_login_required" in caplog.text
         assert stderr not in caplog.text
@@ -449,30 +505,34 @@ class TestRemoteClipDownloader:
     def test_download_raises_when_output_missing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             downloader = RemoteClipDownloader(temp_dir=tmp)
-            ok = subprocess.CompletedProcess(args=['yt-dlp'], returncode=0, stdout='', stderr='')
-            with patch('backend.services.remote_clip_downloader.subprocess.run', return_value=ok):
+            ok = subprocess.CompletedProcess(args=["yt-dlp"], returncode=0, stdout="", stderr="")
+            with patch("backend.services.remote_clip_downloader.subprocess.run", return_value=ok):
                 with pytest.raises(DownloadError):
-                    downloader.download_clip('https://www.tiktok.com/@demo/video/1')
+                    downloader.download_clip("https://www.tiktok.com/@demo/video/1")
 
     def test_download_raises_on_timeout(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             downloader = RemoteClipDownloader(temp_dir=tmp)
-            with patch('backend.services.remote_clip_downloader.subprocess.run', side_effect=subprocess.TimeoutExpired(cmd=['yt-dlp'], timeout=5)):
+            with patch(
+                "backend.services.remote_clip_downloader.subprocess.run",
+                side_effect=subprocess.TimeoutExpired(cmd=["yt-dlp"], timeout=5),
+            ):
                 with pytest.raises(DownloadError):
-                    downloader.download_clip('https://www.tiktok.com/@demo/video/1')
+                    downloader.download_clip("https://www.tiktok.com/@demo/video/1")
 
     def test_download_returns_created_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             downloader = RemoteClipDownloader(temp_dir=tmp)
 
             def fake_run(*args, **kwargs):
-                out = os.path.join(tmp, 'tiktok_abc.mp4')
-                with open(out, 'wb') as f:
-                    f.write(b'video-bytes')
-                return subprocess.CompletedProcess(args=['yt-dlp'], returncode=0, stdout='', stderr='')
-            with patch('backend.services.remote_clip_downloader.uuid.uuid4', return_value=SimpleNamespace(hex='abc')):
-                with patch('backend.services.remote_clip_downloader.subprocess.run', side_effect=fake_run):
-                    result = downloader.download_clip('https://www.tiktok.com/@demo/video/1')
+                out = os.path.join(tmp, "tiktok_abc.mp4")
+                with open(out, "wb") as f:
+                    f.write(b"video-bytes")
+                return subprocess.CompletedProcess(args=["yt-dlp"], returncode=0, stdout="", stderr="")
+
+            with patch("backend.services.remote_clip_downloader.uuid.uuid4", return_value=SimpleNamespace(hex="abc")):
+                with patch("backend.services.remote_clip_downloader.subprocess.run", side_effect=fake_run):
+                    result = downloader.download_clip("https://www.tiktok.com/@demo/video/1")
             assert os.path.exists(result.path)
             downloader.cleanup(result.path)
             assert not os.path.exists(result.path)
@@ -515,7 +575,9 @@ class TestRemoteClipDownloader:
 
             with patch.object(downloader, "_request_tiktok_redirect", side_effect=responses) as resolve:
                 with patch("backend.services.remote_clip_downloader.subprocess.run") as run:
-                    run.return_value = subprocess.CompletedProcess(args=["yt-dlp"], returncode=1, stdout="", stderr="boom")
+                    run.return_value = subprocess.CompletedProcess(
+                        args=["yt-dlp"], returncode=1, stdout="", stderr="boom"
+                    )
                     with pytest.raises(DownloadError):
                         downloader.download_clip("https://www.tiktok.com/t/ZP8ctwC2V/")
 
@@ -676,9 +738,7 @@ class TestRemoteClipDownloader:
                 "backend.services.remote_clip_downloader.http.client.HTTPSConnection",
                 return_value=connection,
             ) as connection_factory:
-                status, location = downloader._request_tiktok_redirect(
-                    "https://www.tiktok.com/t/ZP8ctwC2V/?x=1"
-                )
+                status, location = downloader._request_tiktok_redirect("https://www.tiktok.com/t/ZP8ctwC2V/?x=1")
 
             connection_factory.assert_called_once_with("www.tiktok.com", timeout=10.0)
             assert status == 301

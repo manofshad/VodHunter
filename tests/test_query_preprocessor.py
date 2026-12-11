@@ -64,7 +64,6 @@ def test_audible_window_mask_drops_digital_silence(tmp_path: Path) -> None:
 
     mask = QueryPreprocessor(str(tmp_path / "queries")).audible_window_mask(str(wav))
 
-    # 4 s of audio gives 7 one-second windows at a half-second hop.
     assert mask.tolist() == [False, False, False, True, True, True, True]
 
 

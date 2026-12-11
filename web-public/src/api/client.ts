@@ -1,4 +1,10 @@
-import { MatchRatingValue, SearchFeedbackResponse, SearchJobCreatedResponse, SearchJobResponse, StreamerListItem } from "./types";
+import {
+  MatchRatingValue,
+  SearchFeedbackResponse,
+  SearchJobCreatedResponse,
+  SearchJobResponse,
+  StreamerListItem,
+} from "./types";
 
 const ENV_API_BASE = import.meta.env.VITE_API_BASE?.trim();
 const DEV_API_BASE = `http://${window.location.hostname}:8001/api`;
@@ -22,10 +28,7 @@ export type SearchClipInput = {
   streamer: string;
   streamedFrom?: string;
   streamedTo?: string;
-} & (
-  | { kind: "link"; url: string }
-  | { kind: "upload"; file: File }
-);
+} & ({ kind: "link"; url: string } | { kind: "upload"; file: File });
 
 export async function listSearchableStreamers(): Promise<StreamerListItem[]> {
   const resp = await fetch(`${getApiBase()}/search/streamers`);
@@ -62,7 +65,10 @@ export async function getSearchJob(searchToken: string): Promise<SearchJobRespon
   return parseJson<SearchJobResponse>(resp);
 }
 
-export async function saveSearchFeedback(searchToken: string, rating: MatchRatingValue): Promise<SearchFeedbackResponse> {
+export async function saveSearchFeedback(
+  searchToken: string,
+  rating: MatchRatingValue,
+): Promise<SearchFeedbackResponse> {
   const resp = await fetch(`${getApiBase()}/search/clip/feedback`, {
     method: "PUT",
     headers: { Authorization: `Bearer ${searchToken}`, "Content-Type": "application/json" },

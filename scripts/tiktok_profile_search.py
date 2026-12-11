@@ -1,22 +1,23 @@
-"""Audit VodHunter with the latest videos from a public TikTok profile.
+import argparse
+import json
+import re
+import subprocess
+import sys
+import time
+from datetime import UTC, datetime
+from http.client import HTTPException
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import urlencode, urlsplit
+from urllib.request import Request, urlopen
+
+DESCRIPTION = """Audit VodHunter with the latest videos from a public TikTok profile.
 
 Requires Python 3.11+ and yt-dlp on PATH (tested with yt-dlp 2026.03.03).
 Example:
     python scripts/tiktok_profile_search.py "https://www.tiktok.com/@jasontheween" --output jason.json
 Replay the exact selected videos with --replay jason.json --output replay.json.
 """
-import argparse
-from datetime import datetime, timezone
-from http.client import HTTPException
-import json
-from pathlib import Path
-import re
-import subprocess
-import sys
-import time
-from urllib.error import HTTPError
-from urllib.parse import urlencode, urlsplit
-from urllib.request import Request, urlopen
 
 
 class SearchHTTPError(OSError):
@@ -74,7 +75,9 @@ def discover_videos(profile, count, scan_limit, report):
         if len(report["videos"]) == count:
             return
 
-    raise ValueError(f"Only verified {len(report['videos'])} videos. Increase --scan-limit if more posts are available.")
+    raise ValueError(
+        f"Only verified {len(report['videos'])} videos. Increase --scan-limit if more posts are available."
+    )
 
 
 def request_json(endpoint, *, data=None, token=None, timeout=30):
@@ -123,12 +126,14 @@ def write_report(path, report):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(description=DESCRIPTION, formatter_class=argparse.RawDescriptionHelpFormatter)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("profile", nargs="?", help="Public TikTok profile URL")
     source.add_argument("--replay", type=Path, help="Reuse verified video URLs from an earlier JSON report")
     parser.add_argument("--streamer", help="VodHunter streamer login (defaults to the TikTok handle)")
-    parser.add_argument("--api-base", default="https://vodhunter.com/api", help="VodHunter API base URL, including /api")
+    parser.add_argument(
+        "--api-base", default="https://vodhunter.com/api", help="VodHunter API base URL, including /api"
+    )
     parser.add_argument("--count", type=int, default=20, help="Number of videos to discover (default: 20)")
     parser.add_argument("--scan-limit", type=int, default=60, help="Maximum recent posts to inspect (default: 60)")
     parser.add_argument("--wait-seconds", type=int, default=180, help="Polling deadline per job (default: 180)")
@@ -149,7 +154,7 @@ def main():
         "profile": profile_url,
         "streamer": streamer,
         "api_base": api_base,
-        "started_at": datetime.now(timezone.utc).isoformat(),
+        "started_at": datetime.now(UTC).isoformat(),
         "requested_count": previous["requested_count"] if previous else args.count,
         "skipped": previous["skipped"] if previous else [],
         "videos": [],

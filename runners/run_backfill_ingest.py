@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
-from pathlib import Path
 import sys
-from typing import Callable
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from dotenv import load_dotenv
 
@@ -19,10 +19,9 @@ from backend.bootstrap_ingest import build_ingest_state
 from backend.bootstrap_shared import build_repositories
 from pipeline.ingest_session import IngestSession
 from services.twitch_monitor import TwitchMonitor
-from storage.records import VodIngestStateRecord, VideoRecord, VideoStatus
-from storage.repositories import Repositories
 from sources.historical_archive_vod_source import HistoricalArchiveVODSource
-
+from storage.records import VideoRecord, VideoStatus, VodIngestStateRecord
+from storage.repositories import Repositories
 
 INGEST_CHUNK_SECONDS = 60
 SESSION_POLL_INTERVAL = 0.5
@@ -38,7 +37,7 @@ class BackfillResult:
 
 
 class FreshNMFPReindexPreconditionError(RuntimeError):
-    """Raised when a guarded fresh reindex is attempted on an unprepared database."""
+    pass
 
 
 def _get_existing_video_status(
@@ -76,15 +75,6 @@ def _validate_fresh_nmfp_reindex(
     ingest_states: object,
     vods: list[dict[str, object]],
 ) -> None:
-    """Fail closed unless the schema migration prepared every retained VOD.
-
-    The NMFP schema migration deletes incompatible fingerprints/cursors and marks
-    active videos ``reindex_requested``. This preflight makes the first backfill
-    after that migration explicit: it must not skip a legacy searchable row or
-    resume an ambiguous ``indexing`` cursor. Deleted videos remain intentionally
-    excluded, and VODs not yet present in the database are safe to ingest.
-    """
-
     problems: list[str] = []
     for vod in vods:
         vod_id = str(vod.get("id") or "").strip() or "<missing>"
@@ -167,13 +157,9 @@ def run_backfill_ingest(
         )
         partition_repository.ensure_creator_partition(creator_id)
     user_id = str(creator_metadata["id"])
-    cutoff = datetime.now(timezone.utc) - timedelta(days=int(days))
+    cutoff = datetime.now(UTC) - timedelta(days=int(days))
     vods = twitch_monitor.list_archive_vods_since(user_id=user_id, created_after=cutoff)
-    vods.sort(
-        key=lambda vod: TwitchMonitor.parse_twitch_datetime(
-            str(vod.get("created_at") or "")
-        )
-    )
+    vods.sort(key=lambda vod: TwitchMonitor.parse_twitch_datetime(str(vod.get("created_at") or "")))
 
     if fresh_nmfp_reindex:
         _validate_fresh_nmfp_reindex(videos, ingest_states, vods)
@@ -210,10 +196,7 @@ def run_backfill_ingest(
             starting_cursor = existing_state.last_ingested_seconds
             out(f"resume vod={vod['id']} cursor={existing_state.last_ingested_seconds}")
 
-        out(
-            f"starting vod {index}/{total_vods} vod={vod['id']} "
-            f"url={vod['url']} cursor={starting_cursor}"
-        )
+        out(f"starting vod {index}/{total_vods} vod={vod['id']} url={vod['url']} cursor={starting_cursor}")
 
         def emit_progress(event: dict[str, object]) -> None:
             event_type = str(event.get("event") or "")

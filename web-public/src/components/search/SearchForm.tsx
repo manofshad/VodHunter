@@ -54,13 +54,17 @@ export function SearchForm({
 }: SearchFormProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isUpload = source.kind !== "link";
-  const filename = source.kind === "upload-selected" ? source.file.name
-    : source.kind === "upload-restored" ? source.filename : null;
+  const filename =
+    source.kind === "upload-selected" ? source.file.name : source.kind === "upload-restored" ? source.filename : null;
 
   return (
     <>
       <div className="mb-5 flex justify-center">
-        <div role="group" aria-label="Clip source" className="inline-flex rounded-lg border border-gray-700 bg-gray-900 p-0.5">
+        <div
+          role="group"
+          aria-label="Clip source"
+          className="inline-flex rounded-lg border border-gray-700 bg-gray-900 p-0.5"
+        >
           {(["link", "upload"] satisfies Array<"link" | "upload">).map((mode) => {
             const selected = mode === "upload" ? isUpload : !isUpload;
             const Icon = mode === "link" ? Link2 : Upload;
@@ -98,12 +102,16 @@ export function SearchForm({
             <div
               className="relative min-w-0 flex-1"
               onDragOver={isUpload ? (event) => event.preventDefault() : undefined}
-              onDrop={isUpload ? (event) => {
-                event.preventDefault();
-                if (!submitting && event.dataTransfer.files[0]) {
-                  onFileSelect(event.dataTransfer.files[0]);
-                }
-              } : undefined}
+              onDrop={
+                isUpload
+                  ? (event) => {
+                      event.preventDefault();
+                      if (!submitting && event.dataTransfer.files[0]) {
+                        onFileSelect(event.dataTransfer.files[0]);
+                      }
+                    }
+                  : undefined
+              }
             >
               {source.kind === "link" ? (
                 <>
@@ -153,8 +161,15 @@ export function SearchForm({
                       className="flex h-full min-w-0 flex-1 items-center gap-2 text-left text-sm text-gray-100 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#fb2844] disabled:cursor-not-allowed disabled:text-gray-500"
                       aria-label={filename ? `Replace video file ${filename}` : "Choose or drop a video file"}
                     >
-                      {filename ? <FileVideo aria-hidden="true" className="size-4 shrink-0 text-gray-400" /> : <Upload aria-hidden="true" className="size-4 shrink-0 text-gray-400" />}
-                      <span className={`min-w-0 truncate ${filename ? "" : "text-gray-400"}`} title={filename ?? undefined}>
+                      {filename ? (
+                        <FileVideo aria-hidden="true" className="size-4 shrink-0 text-gray-400" />
+                      ) : (
+                        <Upload aria-hidden="true" className="size-4 shrink-0 text-gray-400" />
+                      )}
+                      <span
+                        className={`min-w-0 truncate ${filename ? "" : "text-gray-400"}`}
+                        title={filename ?? undefined}
+                      >
                         {filename ?? "Choose or drop a video file"}
                       </span>
                     </button>

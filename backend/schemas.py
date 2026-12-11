@@ -105,7 +105,7 @@ class UnmatchedRangeResponse(BaseModel):
 
 if hasattr(SearchResponse, "model_rebuild"):
     SearchResponse.model_rebuild()
-else:  # Pydantic 1, pinned by the TensorFlow 2.13 API runtime.
+else:
     SearchResponse.update_forward_refs(
         SearchSegmentResponse=SearchSegmentResponse,
         SearchSourceResponse=SearchSourceResponse,

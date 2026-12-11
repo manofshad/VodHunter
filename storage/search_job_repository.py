@@ -1,10 +1,8 @@
-"""Persistence operations for asynchronous public search jobs."""
-
 from __future__ import annotations
 
-from dataclasses import asdict, fields, is_dataclass
-from datetime import datetime, timezone
 import json
+from dataclasses import asdict, fields, is_dataclass
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from search.access import hash_search_token, is_search_token
@@ -21,8 +19,6 @@ from storage.video_repository import VideoRepository
 
 
 class SearchJobRepository:
-    """Store job state and lossless search-result payloads."""
-
     def __init__(self, database: PostgresDatabase, videos: VideoRepository) -> None:
         self.database = database
         self.videos = videos
@@ -37,24 +33,43 @@ class SearchJobRepository:
         date_range: SearchDateRange | None = None,
     ) -> int:
         return self._create_public_search_job(
-            search_token=search_token, tiktok_url=tiktok_url, clip_filename=None,
-            input_type="tiktok_url", streamer=streamer, creator_id=creator_id,
+            search_token=search_token,
+            tiktok_url=tiktok_url,
+            clip_filename=None,
+            input_type="tiktok_url",
+            streamer=streamer,
+            creator_id=creator_id,
             date_range=date_range,
         )
 
     def create_uploaded_search_job(
-        self, *, search_token: str, clip_filename: str, streamer: str,
-        creator_id: int | None, date_range: SearchDateRange | None = None,
+        self,
+        *,
+        search_token: str,
+        clip_filename: str,
+        streamer: str,
+        creator_id: int | None,
+        date_range: SearchDateRange | None = None,
     ) -> int:
         return self._create_public_search_job(
-            search_token=search_token, tiktok_url=None, clip_filename=clip_filename,
-            input_type="upload", streamer=streamer, creator_id=creator_id,
+            search_token=search_token,
+            tiktok_url=None,
+            clip_filename=clip_filename,
+            input_type="upload",
+            streamer=streamer,
+            creator_id=creator_id,
             date_range=date_range,
         )
 
     def _create_public_search_job(
-        self, *, search_token: str, tiktok_url: str | None, clip_filename: str | None,
-        input_type: str, streamer: str, creator_id: int | None,
+        self,
+        *,
+        search_token: str,
+        tiktok_url: str | None,
+        clip_filename: str | None,
+        input_type: str,
+        streamer: str,
+        creator_id: int | None,
         date_range: SearchDateRange | None,
     ) -> int:
         access_token_hash = hash_search_token(search_token)
@@ -132,7 +147,7 @@ class SearchJobRepository:
                 cur.execute(
                     f"""
                     UPDATE search_requests
-                    SET {', '.join(assignments)}
+                    SET {", ".join(assignments)}
                     WHERE id = %s
                     """,
                     values,
@@ -188,9 +203,7 @@ class SearchJobRepository:
                     (
                         metadata.result_reason or result.reason,
                         metadata.found_match if metadata.found_match is not None else result.found,
-                        metadata.matched_video_id
-                        if metadata.matched_video_id is not None
-                        else result.video_id,
+                        metadata.matched_video_id if metadata.matched_video_id is not None else result.video_id,
                         metadata.matched_timestamp_seconds
                         if metadata.matched_timestamp_seconds is not None
                         else result.timestamp_seconds,
@@ -205,8 +218,7 @@ class SearchJobRepository:
                         metadata.alignment_duration_ms,
                         result_payload,
                         getattr(metadata, "model_version", None) or self.database.model_version,
-                        getattr(metadata, "preprocessing_version", None)
-                        or self.database.preprocessing_version,
+                        getattr(metadata, "preprocessing_version", None) or self.database.preprocessing_version,
                         getattr(metadata, "model_startup_duration_ms", None),
                         getattr(metadata, "model_cold_start", None),
                         getattr(metadata, "fingerprint_preprocessing_duration_ms", None),
@@ -322,8 +334,6 @@ class SearchJobRepository:
             if result_payload is not None:
                 result = self._deserialize_search_result(result_payload)
             else:
-                # Preserve read access to jobs written before result_payload
-                # was introduced. New jobs always use the lossless JSONB path.
                 result = SearchResult(
                     found=bool(found_match),
                     streamer=str(streamer) if streamer else None,
@@ -340,11 +350,7 @@ class SearchJobRepository:
                         result.video_url = video_row.url
                         result.thumbnail_url = video_row.thumbnail_url
                         result.title = video_row.title
-                        timestamp = (
-                            int(matched_timestamp_seconds)
-                            if matched_timestamp_seconds is not None
-                            else None
-                        )
+                        timestamp = int(matched_timestamp_seconds) if matched_timestamp_seconds is not None else None
                         result.timestamp_seconds = timestamp
                         if timestamp is not None:
                             result.video_url_at_timestamp = build_twitch_timestamp_url(
@@ -371,11 +377,14 @@ class SearchJobRepository:
             clip_filename=str(clip_filename) if clip_filename else None,
             streamer=str(streamer) if streamer else None,
             feedback=SearchFeedbackRecord(feedback_rating, self._isoformat(feedback_updated_at))
-            if feedback_rating is not None else None,
+            if feedback_rating is not None
+            else None,
         )
 
     def save_public_search_feedback(
-        self, search_token: str, rating: Literal["up", "down"],
+        self,
+        search_token: str,
+        rating: Literal["up", "down"],
     ) -> SearchFeedbackRecord | None:
         if not is_search_token(search_token):
             return None
@@ -428,10 +437,7 @@ class SearchJobRepository:
                     (error_code, error_message),
                 )
                 rows = cur.fetchall()
-        return [
-            (int(row[0]), str(row[1]) if row[1] is not None else None)
-            for row in rows
-        ]
+        return [(int(row[0]), str(row[1]) if row[1] is not None else None) for row in rows]
 
     @staticmethod
     def _serialize_search_result(result: SearchResult) -> str:
@@ -440,7 +446,7 @@ class SearchJobRepository:
             payload = to_dict()
         elif is_dataclass(result):
             payload = asdict(result)
-        else:  # pragma: no cover - SearchResult is a dataclass in production
+        else:
             payload = dict(vars(result))
         return json.dumps(payload, separators=(",", ":"), sort_keys=True)
 
@@ -466,6 +472,6 @@ class SearchJobRepository:
             return None
         if isinstance(value, datetime):
             if value.tzinfo is None:
-                value = value.replace(tzinfo=timezone.utc)
-            return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+                value = value.replace(tzinfo=UTC)
+            return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
         return str(value)

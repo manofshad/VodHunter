@@ -4,7 +4,6 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-
 UPLOAD_CONTAINER_NAMES = {
     **dict.fromkeys((".mp4", ".mov", ".m4v"), frozenset({"mov", "mp4", "m4a", "3gp", "3g2", "mj2"})),
     **dict.fromkeys((".webm", ".mkv"), frozenset({"matroska", "webm"})),
@@ -17,15 +16,12 @@ class MediaDurationError(Exception):
 
 @dataclass(frozen=True)
 class MediaDurations:
-    """Durations reported by the individual media streams and container."""
-
     video_seconds: float | None = None
     audio_seconds: float | None = None
     format_seconds: float | None = None
 
     @property
     def presentation_seconds(self) -> float:
-        """Return the duration the user sees/hears as the clip length."""
         for duration in (self.video_seconds, self.audio_seconds, self.format_seconds):
             if duration is not None:
                 return duration
@@ -63,8 +59,6 @@ def probe_media_durations(path: str) -> MediaDurations:
     except json.JSONDecodeError as exc:
         raise MediaDurationError("Could not determine input media duration") from exc
 
-    # Keep accepting the old scalar ffprobe output for callers/tests that provide
-    # a custom ffprobe wrapper. It represents the container duration.
     if isinstance(payload, (int, float)):
         format_seconds = _positive_duration(payload)
         if format_seconds is None:
@@ -97,27 +91,34 @@ def probe_media_durations(path: str) -> MediaDurations:
     )
     format_seconds = _positive_duration((payload.get("format") or {}).get("duration"))
 
-    durations = MediaDurations(
+    if video_seconds is None and audio_seconds is None and format_seconds is None:
+        raise MediaDurationError("Could not determine input media duration")
+    return MediaDurations(
         video_seconds=video_seconds,
         audio_seconds=audio_seconds,
         format_seconds=format_seconds,
     )
-    durations.presentation_seconds
-    return durations
 
 
 def probe_media_duration_seconds(path: str) -> float:
-    """Return video duration, falling back to audio/container duration."""
     return probe_media_durations(path).presentation_seconds
 
 
 def probe_uploaded_video(path: str, *, timeout_seconds: float = 10) -> float:
     message = "Uploaded clip must contain video and audio in a supported container with a valid duration."
     cmd = [
-        "ffprobe", "-v", "error", "-protocol_whitelist", "file,pipe",
-        "-format_whitelist", "mov,matroska,webm", "-show_entries",
+        "ffprobe",
+        "-v",
+        "error",
+        "-protocol_whitelist",
+        "file,pipe",
+        "-format_whitelist",
+        "mov,matroska,webm",
+        "-show_entries",
         "stream=codec_type,duration:stream_disposition=attached_pic:format=format_name,duration",
-        "-of", "json", path,
+        "-of",
+        "json",
+        path,
     ]
     try:
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_seconds)
@@ -140,9 +141,9 @@ def probe_uploaded_video(path: str, *, timeout_seconds: float = 10) -> float:
             raise MediaDurationError(message)
         durations = []
         presented_streams = [
-            stream for stream in streams
-            if stream.get("codec_type") in {"video", "audio"}
-            and not stream.get("disposition", {}).get("attached_pic")
+            stream
+            for stream in streams
+            if stream.get("codec_type") in {"video", "audio"} and not stream.get("disposition", {}).get("attached_pic")
         ]
         for raw in [container.get("duration"), *(stream.get("duration") for stream in presented_streams)]:
             if raw is None or raw == "N/A":

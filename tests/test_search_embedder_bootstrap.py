@@ -1,5 +1,7 @@
-import pytest
 from unittest.mock import Mock, patch
+
+import pytest
+
 from backend import bootstrap_ingest, bootstrap_shared
 from pipeline.nmfp_inference import (
     NMFP_EMBEDDING_DIM,
@@ -8,11 +10,16 @@ from pipeline.nmfp_inference import (
 )
 from search.local_query_embedder import LocalQueryEmbedder
 
-class TestSearchEmbedderBootstrap:
 
-    @pytest.mark.parametrize("configured_proxy, expected_proxy", [
-        (None, None), ("   ", None), ("  http://proxy.test:8080  ", "http://proxy.test:8080"),
-    ])
+class TestSearchEmbedderBootstrap:
+    @pytest.mark.parametrize(
+        "configured_proxy, expected_proxy",
+        [
+            (None, None),
+            ("   ", None),
+            ("  http://proxy.test:8080  ", "http://proxy.test:8080"),
+        ],
+    )
     def test_search_stack_reads_youtube_proxy(self, configured_proxy, expected_proxy, monkeypatch, tmp_path) -> None:
         if configured_proxy is None:
             monkeypatch.delenv("YOUTUBE_PROXY_URL", raising=False)
@@ -20,7 +27,8 @@ class TestSearchEmbedderBootstrap:
             monkeypatch.setenv("YOUTUBE_PROXY_URL", configured_proxy)
         with patch("backend.bootstrap_shared.build_local_query_embedder", return_value=Mock()):
             stack = bootstrap_shared.build_search_stack(
-                repositories=Mock(), max_duration_seconds=180,
+                repositories=Mock(),
+                max_duration_seconds=180,
                 download_temp_dir=str(tmp_path / "downloads"),
                 preprocess_temp_dir=str(tmp_path / "preprocess"),
             )
@@ -28,10 +36,10 @@ class TestSearchEmbedderBootstrap:
 
     def test_build_repositories_delegates_to_storage_composition(self) -> None:
         repositories = object()
-        with patch('backend.bootstrap_shared._build_repositories', return_value=repositories) as build_repositories:
-            state = bootstrap_shared.build_repositories('postgresql://db')
+        with patch("backend.bootstrap_shared._build_repositories", return_value=repositories) as build_repositories:
+            state = bootstrap_shared.build_repositories("postgresql://db")
         assert state is repositories
-        build_repositories.assert_called_once_with(database_url='postgresql://db')
+        build_repositories.assert_called_once_with(database_url="postgresql://db")
 
     def test_builds_and_preloads_local_query_embedder(self) -> None:
         embedder = Mock(
@@ -41,7 +49,7 @@ class TestSearchEmbedderBootstrap:
             is_loaded=True,
         )
         embedder.load.return_value = 41
-        with patch('pipeline.embedder.Embedder', return_value=embedder):
+        with patch("pipeline.embedder.Embedder", return_value=embedder):
             query_embedder = bootstrap_shared.build_local_query_embedder()
         try:
             assert isinstance(query_embedder, LocalQueryEmbedder)
@@ -56,12 +64,12 @@ class TestSearchEmbedderBootstrap:
             model_version=NMFP_MODEL_VERSION,
             preprocessing_version=NMFP_PREPROCESSING_VERSION,
         )
-        with patch('pipeline.embedder.Embedder', return_value=embedder):
-            with pytest.raises(ValueError, match='embedding dimension'):
+        with patch("pipeline.embedder.Embedder", return_value=embedder):
+            with pytest.raises(ValueError, match="embedding dimension"):
                 bootstrap_shared.build_local_query_embedder()
 
     def test_build_ingest_state_constructs_local_embedder(self) -> None:
         embedder = object()
-        with patch('backend.bootstrap_ingest.Embedder', return_value=embedder):
+        with patch("backend.bootstrap_ingest.Embedder", return_value=embedder):
             state = bootstrap_ingest.build_ingest_state()
-        assert state == {'embedder': embedder}
+        assert state == {"embedder": embedder}

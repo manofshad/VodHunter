@@ -5,7 +5,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
 ROOT_DIR = Path(__file__).resolve().parents[1]
 
 
@@ -22,8 +21,7 @@ class TestPublicRollingStartup(unittest.TestCase):
 
             scripts = {
                 "alembic": (
-                    'printf "migration:%s:%s\\n" "$*" "$DATABASE_URL" >> "$TRACE"\n'
-                    f"exit {migration_exit_code}\n"
+                    f'printf "migration:%s:%s\\n" "$*" "$DATABASE_URL" >> "$TRACE"\nexit {migration_exit_code}\n'
                 ),
                 "envsubst": 'echo configure >> "$TRACE"\ncat\n',
                 "nginx": 'echo validate >> "$TRACE"\n',
@@ -34,11 +32,10 @@ class TestPublicRollingStartup(unittest.TestCase):
                 command.write_text("#!/bin/sh\n" + body)
                 command.chmod(0o755)
 
-            # Redirect container-only paths into the isolated test directory.
             script = (ROOT_DIR / "docker/public-rolling/entrypoint.sh").read_text()
-            script = script.replace(
-                "/etc/nginx/templates/default.conf.template", str(template)
-            ).replace("/etc/nginx/conf.d/default.conf", str(root / "nginx.conf"))
+            script = script.replace("/etc/nginx/templates/default.conf.template", str(template)).replace(
+                "/etc/nginx/conf.d/default.conf", str(root / "nginx.conf")
+            )
             entrypoint = root / "entrypoint.sh"
             entrypoint.write_text(script)
             result = subprocess.run(

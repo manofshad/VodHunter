@@ -1,9 +1,6 @@
-"""Bearer capabilities for anonymous searches; database IDs stay internal."""
-
 import hashlib
 import re
 import secrets
-
 
 _TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_-]{43}\Z")
 

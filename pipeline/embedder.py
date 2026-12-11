@@ -14,8 +14,6 @@ from pipeline.nmfp_inference import (
 
 
 class Embedder:
-    """Production NMFP embedder shared by VOD ingestion and local queries."""
-
     model_version = NMFP_MODEL_VERSION
     preprocessing_version = NMFP_PREPROCESSING_VERSION
     embedding_dim = NMFP_EMBEDDING_DIM
@@ -29,8 +27,6 @@ class Embedder:
         return self.fingerprinter.is_loaded
 
     def load(self) -> int:
-        """Load and warm the pinned NMFP model before serving work."""
-
         return self.fingerprinter.load()
 
     def extract(

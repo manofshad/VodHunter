@@ -1,17 +1,17 @@
-from concurrent.futures import Future
-from datetime import datetime, timezone
 import io
 import json
 import logging
 import subprocess
+from concurrent.futures import Future
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
 
 import backend.observability as observability
 from backend.json_logging import JsonFormatter
-from backend.services.search_jobs import SearchJobService
 from backend.services.remote_clip_downloader import DownloadError, InvalidClipUrlError, RemoteClipDownloader
+from backend.services.search_jobs import SearchJobService
 from backend.services.search_manager import SearchInputError
 from search.access import is_search_token
 from search.models import SearchDateRange, SearchExecutionMetadata, SearchRequestOutcome, SearchResult
@@ -22,7 +22,7 @@ class InlineExecutor:
         future = Future()
         try:
             future.set_result(fn(*args, **kwargs))
-        except Exception as exc:  # pragma: no cover - surfaced through future result if needed
+        except Exception as exc:
             future.set_exception(exc)
         return future
 
@@ -109,11 +109,14 @@ class StubSearchManager:
         )
 
 
-@pytest.mark.parametrize("url", [
-    "https://www.tiktok.com/@u/video/1",
-    "https://www.instagram.com/reel/Cx123/",
-    "https://www.youtube.com/shorts/BaW_jenozKc",
-])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://www.tiktok.com/@u/video/1",
+        "https://www.instagram.com/reel/Cx123/",
+        "https://www.youtube.com/shorts/BaW_jenozKc",
+    ],
+)
 def test_search_job_service_completes_job(url: str) -> None:
     store = StubStore()
     service = SearchJobService(jobs=store, search_manager=StubSearchManager(), executor=InlineExecutor())
@@ -166,8 +169,8 @@ def test_search_job_service_forwards_date_range() -> None:
     manager = StubSearchManager()
     service = SearchJobService(jobs=store, search_manager=manager, executor=InlineExecutor())
     date_range = SearchDateRange(
-        streamed_from=datetime(2026, 4, 1, tzinfo=timezone.utc),
-        streamed_to=datetime(2026, 4, 8, tzinfo=timezone.utc),
+        streamed_from=datetime(2026, 4, 1, tzinfo=UTC),
+        streamed_to=datetime(2026, 4, 8, tzinfo=UTC),
     )
 
     service.create_public_search_job(
@@ -241,47 +244,69 @@ def test_search_job_service_emits_error_event_for_failed_job(monkeypatch) -> Non
         (
             "https://www.tiktok.com/@u/video/1",
             "ERROR: unable to download video data: HTTP Error 403: Forbidden",
-            "http_error", "media", 403,
+            "http_error",
+            "media",
+            403,
         ),
         (
             "https://www.tiktok.com/@u/video/1",
             "ERROR: [TikTok] 1: Unable to download webpage: HTTP Error 403: Forbidden",
-            "http_error", "extraction", 403,
+            "http_error",
+            "extraction",
+            403,
         ),
         (
             "https://www.tiktok.com/@u/video/1",
             "ERROR: [TikTok] 1: Unable to download API page: HTTP Error 403: Forbidden",
-            "http_error", "extraction", 403,
+            "http_error",
+            "extraction",
+            403,
         ),
         (
             "https://www.tiktok.com/@u/video/1",
             "ERROR: [TikTok] 1: Unable to download JSON metadata: HTTP Error 403: Forbidden",
-            "http_error", "extraction", 403,
+            "http_error",
+            "extraction",
+            403,
         ),
         (
             "https://www.tiktok.com/@u/video/1",
             "ERROR: [TikTok] 1: HTTP Error 403: Forbidden",
-            "http_error", "unknown", 403,
+            "http_error",
+            "unknown",
+            403,
         ),
         (
             "https://www.tiktok.com/@u/video/1",
             "ERROR: provider unavailable",
-            "provider_error", "unknown", None,
+            "provider_error",
+            "unknown",
+            None,
         ),
         (
             "https://www.tiktok.com/@u/video/1",
             "ERROR: [TikTok] 1: This post is restricted. Log in for access.",
-            "login_required", "unknown", None,
+            "login_required",
+            "unknown",
+            None,
         ),
         (
             "https://www.youtube.com/shorts/stUeIqtnRYs",
             "ERROR: [youtube] stUeIqtnRYs: Sign in to confirm you're not a bot.",
-            "bot_challenge", "unknown", None,
+            "bot_challenge",
+            "unknown",
+            None,
         ),
     ],
 )
 def test_download_failure_emits_safe_provider_diagnostics_in_json(
-    monkeypatch, tmp_path, url, provider_error, category, stage, provider_status,
+    monkeypatch,
+    tmp_path,
+    url,
+    provider_error,
+    category,
+    stage,
+    provider_status,
 ) -> None:
     log_output = io.StringIO()
     event_handler = logging.StreamHandler(log_output)
@@ -325,13 +350,18 @@ def test_download_failure_emits_safe_provider_diagnostics_in_json(
         "provider_http_status": provider_status,
         "process_returncode": 1,
     }
-    for secret in ("proxy-password-sentinel", "cookie-value-sentinel", "signed-url-sentinel", "http://operator", "https://media.test"):
+    for secret in (
+        "proxy-password-sentinel",
+        "cookie-value-sentinel",
+        "signed-url-sentinel",
+        "http://operator",
+        "https://media.test",
+    ):
         assert secret not in serialized
     expected_message = stderr.strip()
     if category == "login_required":
         expected_message = (
-            "This TikTok requires login, so VodHunter cannot download it. "
-            "Try a publicly accessible TikTok video."
+            "This TikTok requires login, so VodHunter cannot download it. Try a publicly accessible TikTok video."
         )
     elif category == "bot_challenge":
         expected_message = "YouTube blocked VodHunter from downloading this Short. Please try again later."
@@ -398,8 +428,10 @@ def test_search_job_service_emits_recovery_event_for_incomplete_job(monkeypatch)
 def test_each_search_gets_a_new_capability_without_exposing_internal_id() -> None:
     store = StubStore()
     service = SearchJobService(jobs=store, search_manager=StubSearchManager(), executor=InlineExecutor())
-    tokens = [service.create_public_search_job(tiktok_url="https://www.tiktok.com/@u/video/1",
-                                             streamer="jason", creator_id=2) for _ in range(2)]
+    tokens = [
+        service.create_public_search_job(tiktok_url="https://www.tiktok.com/@u/video/1", streamer="jason", creator_id=2)
+        for _ in range(2)
+    ]
     assert all(is_search_token(token) for token in tokens)
     assert tokens[0] != tokens[1]
     assert store.search_tokens == tokens

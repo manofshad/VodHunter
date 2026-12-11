@@ -9,8 +9,6 @@ services:
     env_file:
       - .env
     command: ["alembic", "upgrade", "head"]
-    # DATABASE_URL points to the standalone Coolify PostgreSQL/PGVector
-    # resource. Database lifecycle is intentionally outside this stack.
     restart: "no"
 
   api:
@@ -124,7 +122,6 @@ services:
 
 volumes:
   runtime_data:
-    # Keep the existing shared runtime volume when Coolify deploys this stack.
     name: vodhunter_runtime_data
     external: true
   alloy_data:

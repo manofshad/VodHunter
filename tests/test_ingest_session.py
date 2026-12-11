@@ -1,11 +1,13 @@
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
-from types import SimpleNamespace
+
 from pipeline.ingest_session import IngestSession
 from sources.audio_chunk import AudioChunk
 
-class FakeSource:
 
+class FakeSource:
     def __init__(self):
         self.video_id = 55
         self.creator_id = 7
@@ -22,18 +24,18 @@ class FakeSource:
             self.is_finished = True
             return None
         self._returned = True
-        return AudioChunk(audio_path='chunk.wav', offset_seconds=0.0, duration_seconds=60.0)
+        return AudioChunk(audio_path="chunk.wav", offset_seconds=0.0, duration_seconds=60.0)
 
     def stop(self) -> None:
         self.stopped = True
 
-class FakeEmbedder:
 
-    def embed(self, audio_path: str, offset_seconds: float=0.0):
+class FakeEmbedder:
+    def embed(self, audio_path: str, offset_seconds: float = 0.0):
         return (np.array([[0.1, 0.2]], dtype=np.float32), np.array([offset_seconds], dtype=np.float32))
 
-class FakeStore:
 
+class FakeStore:
     def __init__(self):
         self.append_call = None
 
@@ -43,8 +45,8 @@ class FakeStore:
     def append_vectors(self, embeddings: np.ndarray, ids: list[int], creator_id: int | None):
         self.append_call = (embeddings, ids, creator_id)
 
-class TestIngestSession:
 
+class TestIngestSession:
     def test_startup_failure_stops_partially_started_source(self) -> None:
         class FailingSource(FakeSource):
             def start(self):

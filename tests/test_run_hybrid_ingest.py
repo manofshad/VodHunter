@@ -1,12 +1,12 @@
-import threading
-import time
 import io
 import json
 import socket
+import threading
+import time
 import urllib.error
 import urllib.parse
 from dataclasses import replace
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 import pytest
@@ -20,8 +20,8 @@ from runners.run_hybrid_ingest import (
     run_hybrid_ingest,
     run_multi_streamer_ingest,
 )
-from storage.records import VodIngestStateRecord, VideoRecord, VideoStatus
 from services.twitch_monitor import TwitchMonitor, TwitchRequestError
+from storage.records import VideoRecord, VideoStatus, VodIngestStateRecord
 
 
 class FakeMonitor:
@@ -105,7 +105,7 @@ class FakeStore:
             streamer=streamer,
             last_ingested_seconds=last_ingested_seconds,
             last_seen_duration_seconds=last_seen_duration_seconds,
-            updated_at=datetime.now(timezone.utc),
+            updated_at=datetime.now(UTC),
         )
 
     def get_video_by_url(self, url: str):
@@ -124,8 +124,7 @@ class FakeStore:
         return [
             state
             for state in self.vod_state.values()
-            if state.streamer == streamer
-            and self.get_video_status(state.video_id) == "indexing"
+            if state.streamer == streamer and self.get_video_status(state.video_id) == "indexing"
         ]
 
     def mark_source_unavailable(self, expected: VodIngestStateRecord, *, stale_before):
@@ -164,8 +163,12 @@ class WorkerEmbedder:
 
 def twitch_failure(*, retryable=True, retry_at=None, status=None):
     return TwitchRequestError(
-        operation="helix_videos", hostname="api.twitch.tv", error_class="TimeoutError",
-        retryable=retryable, retry_at=retry_at, status=status,
+        operation="helix_videos",
+        hostname="api.twitch.tv",
+        error_class="TimeoutError",
+        retryable=retryable,
+        retry_at=retry_at,
+        status=status,
     )
 
 
@@ -305,7 +308,7 @@ class TestRunHybridIngest:
 
         def out(line: str) -> None:
             logs.append(line)
-            if line.startswith("mode=watch") or line.startswith("completed mode=backlog"):
+            if line.startswith(("mode=watch", "completed mode=backlog")):
                 stop_flag["done"] = True
 
         result = run_hybrid_ingest(
@@ -328,8 +331,7 @@ class TestRunHybridIngest:
         assert FakeBacklogSession.runs == ["2878694994"]
         assert result.resumed == 1
         assert (
-            "starting mode=backlog vod=2878694994 "
-            "url=https://www.twitch.tv/videos/2878694994 cursor=22648 backlog=1"
+            "starting mode=backlog vod=2878694994 url=https://www.twitch.tv/videos/2878694994 cursor=22648 backlog=1"
         ) in logs
 
     @pytest.mark.parametrize("lookup_outcome", ["absent", "recent", "error", "short_duration", "advanced"])
@@ -339,12 +341,16 @@ class TestRunHybridIngest:
         store = FakeStore()
         store.set_video(video_id=50, creator_id=1, url=url, title="Partial", processed=False, status="indexing")
         store.set_state(
-            vod_platform_id=vod_id, video_id=50, streamer="alice",
-            last_ingested_seconds=22648, last_seen_duration_seconds=22768,
+            vod_platform_id=vod_id,
+            video_id=50,
+            streamer="alice",
+            last_ingested_seconds=22648,
+            last_seen_duration_seconds=22768,
         )
         if lookup_outcome != "recent":
             store.vod_state[vod_id] = replace(
-                store.vod_state[vod_id], updated_at=datetime.now(timezone.utc) - timedelta(hours=1),
+                store.vod_state[vod_id],
+                updated_at=datetime.now(UTC) - timedelta(hours=1),
             )
         expected = store.vod_state[vod_id]
         monitor = FakeMonitor()
@@ -361,8 +367,14 @@ class TestRunHybridIngest:
         logs = []
         with patch.object(monitor, "get_archive_vod_by_id", side_effect=lookup):
             backlog = _build_backlog(
-                twitch_monitor=monitor, videos=store, ingest_states=store, streamer="alice",
-                user_id="user-1", days=1, skipped_vods_logged=set(), out=logs.append,
+                twitch_monitor=monitor,
+                videos=store,
+                ingest_states=store,
+                streamer="alice",
+                user_id="user-1",
+                days=1,
+                skipped_vods_logged=set(),
+                out=logs.append,
             )
 
         assert backlog == []
@@ -384,8 +396,11 @@ class TestRunHybridIngest:
             url = f"https://www.twitch.tv/videos/{vod_id}"
             store.set_video(video_id=video_id, creator_id=1, url=url, title=vod_id, processed=False, status="indexing")
             store.set_state(
-                vod_platform_id=vod_id, video_id=video_id, streamer="alice",
-                last_ingested_seconds=60, last_seen_duration_seconds=120,
+                vod_platform_id=vod_id,
+                video_id=video_id,
+                streamer="alice",
+                last_ingested_seconds=60,
+                last_seen_duration_seconds=120,
             )
 
         def lookup(vod_id, **kwargs):
@@ -395,8 +410,14 @@ class TestRunHybridIngest:
 
         with patch.object(monitor, "get_archive_vod_by_id", side_effect=lookup):
             backlog = _build_backlog(
-                twitch_monitor=monitor, videos=store, ingest_states=store, streamer="alice",
-                user_id="user-1", days=1, skipped_vods_logged=set(), out=lambda _: None,
+                twitch_monitor=monitor,
+                videos=store,
+                ingest_states=store,
+                streamer="alice",
+                user_id="user-1",
+                days=1,
+                skipped_vods_logged=set(),
+                out=lambda _: None,
             )
 
         assert [(item.vod["id"], item.existing_state.last_ingested_seconds) for item in backlog] == [("available", 60)]
@@ -407,14 +428,22 @@ class TestRunHybridIngest:
         url = "https://www.twitch.tv/videos/2878694994"
         store.set_video(video_id=50, creator_id=1, url=url, title="Partial", processed=True, status="unavailable")
         store.set_state(
-            vod_platform_id="2878694994", video_id=50, streamer="alice",
-            last_ingested_seconds=22648, last_seen_duration_seconds=22768,
+            vod_platform_id="2878694994",
+            video_id=50,
+            streamer="alice",
+            last_ingested_seconds=22648,
+            last_seen_duration_seconds=22768,
         )
         expected = store.vod_state["2878694994"]
         backlog = _build_backlog(
             twitch_monitor=FakeMonitor(vods=[{"id": "2878694994", "url": url}]),
-            videos=store, ingest_states=store, streamer="alice", user_id="user-1",
-            days=1, skipped_vods_logged=set(), out=lambda _: None,
+            videos=store,
+            ingest_states=store,
+            streamer="alice",
+            user_id="user-1",
+            days=1,
+            skipped_vods_logged=set(),
+            out=lambda _: None,
         )
         assert backlog == []
         assert store.get_video_status(50) == "unavailable"
@@ -480,7 +509,7 @@ class TestRunHybridIngest:
                 stop_flag["done"] = True
 
         def historical_source_factory(**kwargs):
-            assert kwargs['twitch_monitor'] is monitor
+            assert kwargs["twitch_monitor"] is monitor
             return FakeSource(**kwargs)
 
         result = run_hybrid_ingest(
@@ -646,7 +675,9 @@ class TestRunHybridIngest:
             "legacy-unprocessed",
         ]
         assert any(line == "skip deleted vod=deleted url=https://www.twitch.tv/videos/deleted" for line in logs)
-        assert any(line == "skip searchable vod=searchable url=https://www.twitch.tv/videos/searchable" for line in logs)
+        assert any(
+            line == "skip searchable vod=searchable url=https://www.twitch.tv/videos/searchable" for line in logs
+        )
         assert any(line == "skip indexing vod=indexing url=https://www.twitch.tv/videos/indexing" for line in logs)
         assert any(
             line == "skip processed vod=legacy-processed url=https://www.twitch.tv/videos/legacy-processed"
@@ -838,7 +869,10 @@ class TestRunHybridIngest:
 
         assert [candidate.vod["id"] for candidate in backlog] == ["resume-indexing"]
         assert backlog[0].existing_state is store.vod_state["resume-indexing"]
-        assert not any(line == "skip indexing vod=resume-indexing url=https://www.twitch.tv/videos/resume-indexing" for line in logs)
+        assert not any(
+            line == "skip indexing vod=resume-indexing url=https://www.twitch.tv/videos/resume-indexing"
+            for line in logs
+        )
 
     def test_preempts_backlog_for_live_and_starts_live_session(self) -> None:
         monitor = FakeMonitor(
@@ -924,7 +958,9 @@ class TestRunHybridIngest:
         assert FakeBacklogSession.stop_calls == ["vod-1"]
         assert result.backlog_ingested == 0
         assert result.handoffs_to_live == 0
-        assert not any(line == "completed mode=backlog vod=vod-1 url=https://www.twitch.tv/videos/vod-1" for line in logs)
+        assert not any(
+            line == "completed mode=backlog vod=vod-1 url=https://www.twitch.tv/videos/vod-1" for line in logs
+        )
 
     def test_should_stop_during_live_does_not_report_handoff(self) -> None:
         monitor = FakeMonitor(live_sequence=[True, False], vods=[])
@@ -1094,7 +1130,9 @@ class TestRunHybridIngest:
         )
 
         assert result.failed == 1
-        assert any("event=controller_retry streamer=alice phase=live_session error=RuntimeError" in line for line in logs)
+        assert any(
+            "event=controller_retry streamer=alice phase=live_session error=RuntimeError" in line for line in logs
+        )
 
     def test_multi_streamer_worker_loads_one_model_and_uses_priority_clients(self) -> None:
         class FakeEmbedder:
@@ -1128,8 +1166,8 @@ class TestRunHybridIngest:
 
         result = run_multi_streamer_ingest(
             ["JasonTheWeen", "stableronaldo"],
-            monitor=monitor,  # type: ignore[arg-type]
-            build_storage=lambda: repositories,  # type: ignore[arg-type]
+            monitor=monitor,
+            build_storage=lambda: repositories,
             build_ingest=lambda: {"embedder": embedder},
             controller=controller,
             out=lambda _: None,
@@ -1139,15 +1177,12 @@ class TestRunHybridIngest:
         assert result.streamers == ("jasontheween", "stableronaldo")
         assert set(result.results) == {"jasontheween", "stableronaldo"}
         assert embedder.load_calls == 1
-        schedulers = {
-            state["live_embedder"].scheduler  # type: ignore[union-attr]
-            for state in seen.values()
-        }
+        schedulers = {state["live_embedder"].scheduler for state in seen.values()}
         assert len(schedulers) == 1
         for state in seen.values():
             assert state["embedder"] is embedder
-            assert state["live_embedder"].priority == LIVE_PRIORITY  # type: ignore[union-attr]
-            assert state["backlog_embedder"].priority == BACKLOG_PRIORITY  # type: ignore[union-attr]
+            assert state["live_embedder"].priority == LIVE_PRIORITY
+            assert state["backlog_embedder"].priority == BACKLOG_PRIORITY
 
     def test_archive_dns_failure_recovers_while_other_streamer_keeps_polling(self) -> None:
         class Embedder:
@@ -1185,20 +1220,25 @@ class TestRunHybridIngest:
 
         def controller(streamer, days, **kwargs):
             return run_hybrid_ingest(
-                streamer, days, **kwargs,
-                watch_poll_seconds=0.001, retry_seconds=0.001,
+                streamer,
+                days,
+                **kwargs,
+                watch_poll_seconds=0.001,
+                retry_seconds=0.001,
             )
 
         embedder = Embedder()
         with patch("urllib.request.urlopen", side_effect=request):
             run_multi_streamer_ingest(
-                ["jasontheween", "stableronaldo"], monitor=monitor,
+                ["jasontheween", "stableronaldo"],
+                monitor=monitor,
                 build_storage=lambda: FakeRepositories(FakeStore()),
                 build_ingest=lambda: {"embedder": embedder},
-                controller=controller, out=logs.append,
+                controller=controller,
+                out=logs.append,
                 should_stop=lambda: (
-                    archives["jasontheween"] >= 2 and archives["stableronaldo"] >= 2
-                ) or time.monotonic() >= deadline,
+                    (archives["jasontheween"] >= 2 and archives["stableronaldo"] >= 2) or time.monotonic() >= deadline
+                ),
             )
 
         assert archives["jasontheween"] >= 2, archives
@@ -1217,14 +1257,22 @@ class TestRunHybridIngest:
                 raise twitch_failure()
             return []
 
-        with patch.object(monitor, "list_archive_vods_since", side_effect=archives), patch(
-            "runners.run_hybrid_ingest._sleep_interruptibly", side_effect=lambda delay, stop: delays.append(delay),
-        ), patch("runners.run_hybrid_ingest.random.uniform", side_effect=lambda low, high: high):
+        with (
+            patch.object(monitor, "list_archive_vods_since", side_effect=archives),
+            patch(
+                "runners.run_hybrid_ingest._sleep_interruptibly",
+                side_effect=lambda delay, stop: delays.append(delay),
+            ),
+            patch("runners.run_hybrid_ingest.random.uniform", side_effect=lambda low, high: high),
+        ):
             result = run_hybrid_ingest(
-                "alice", monitor=monitor, out=logs.append,
+                "alice",
+                monitor=monitor,
+                out=logs.append,
                 build_storage=lambda: FakeRepositories(FakeStore()),
                 build_ingest=lambda: {"embedder": object()},
-                should_stop=lambda: len(attempts) >= 10, watch_poll_seconds=0,
+                should_stop=lambda: len(attempts) >= 10,
+                watch_poll_seconds=0,
             )
 
         assert [delay for delay in delays if delay] == [5, 10, 20, 40, 60, 60, 60, 5]
@@ -1241,22 +1289,37 @@ class TestRunHybridIngest:
             delays.append(delay)
             stop.set()
 
-        with patch.object(monitor, "list_archive_vods_since", side_effect=twitch_failure(retry_at=175, status=429)), patch(
-            "runners.run_hybrid_ingest.time.time", return_value=100,
-        ), patch("runners.run_hybrid_ingest._sleep_interruptibly", side_effect=wait):
+        with (
+            patch.object(monitor, "list_archive_vods_since", side_effect=twitch_failure(retry_at=175, status=429)),
+            patch(
+                "runners.run_hybrid_ingest.time.time",
+                return_value=100,
+            ),
+            patch("runners.run_hybrid_ingest._sleep_interruptibly", side_effect=wait),
+        ):
             run_hybrid_ingest(
-                "alice", monitor=monitor, out=lambda line: None,
+                "alice",
+                monitor=monitor,
+                out=lambda line: None,
                 build_storage=lambda: FakeRepositories(FakeStore()),
-                build_ingest=lambda: {"embedder": object()}, should_stop=stop.is_set,
+                build_ingest=lambda: {"embedder": object()},
+                should_stop=stop.is_set,
             )
         assert delays == [75]
 
-        with patch.object(monitor, "list_archive_vods_since", side_effect=twitch_failure(retryable=False, status=403)) as lookup, patch(
-            "runners.run_hybrid_ingest._sleep_interruptibly",
-        ) as wait:
+        with (
+            patch.object(
+                monitor, "list_archive_vods_since", side_effect=twitch_failure(retryable=False, status=403)
+            ) as lookup,
+            patch(
+                "runners.run_hybrid_ingest._sleep_interruptibly",
+            ) as wait,
+        ):
             with pytest.raises(TwitchRequestError):
                 run_hybrid_ingest(
-                    "alice", monitor=monitor, out=lambda line: None,
+                    "alice",
+                    monitor=monitor,
+                    out=lambda line: None,
                     build_storage=lambda: FakeRepositories(FakeStore()),
                     build_ingest=lambda: {"embedder": object()},
                 )
@@ -1278,11 +1341,13 @@ class TestRunHybridIngest:
         started_at = time.monotonic()
         with patch.object(monitor, "list_archive_vods_since", side_effect=twitch_failure()) as lookup:
             run_hybrid_ingest(
-                "alice", monitor=monitor,
+                "alice",
+                monitor=monitor,
                 out=lambda line: retrying.set() if "event=controller_retry" in line else None,
                 build_storage=lambda: FakeRepositories(FakeStore()),
                 build_ingest=lambda: {"embedder": object()},
-                should_stop=stop.is_set, retry_seconds=60,
+                should_stop=stop.is_set,
+                retry_seconds=60,
             )
         stopper.join()
         assert time.monotonic() - started_at < 1
@@ -1343,16 +1408,24 @@ class TestRunHybridIngest:
 
         def controller(streamer, days, **kwargs):
             return run_hybrid_ingest(
-                streamer, days, **kwargs, live_source_factory=FakeSource,
-                session_factory=Session, retry_seconds=0.001, session_wait_seconds=0.001,
+                streamer,
+                days,
+                **kwargs,
+                live_source_factory=FakeSource,
+                session_factory=Session,
+                retry_seconds=0.001,
+                session_wait_seconds=0.001,
             )
 
         deadline = time.monotonic() + 2
         embedder = WorkerEmbedder()
         run_multi_streamer_ingest(
-            ["jasontheween", "stableronaldo"], monitor=Monitor(),
-            build_storage=lambda: repositories, build_ingest=lambda: {"embedder": embedder},
-            controller=controller, out=logs.append,
+            ["jasontheween", "stableronaldo"],
+            monitor=Monitor(),
+            build_storage=lambda: repositories,
+            build_ingest=lambda: {"embedder": embedder},
+            controller=controller,
+            out=logs.append,
             should_stop=lambda: recovered_started.is_set() or time.monotonic() >= deadline,
         )
         assert healthy_started.is_set() and recovered_started.is_set()
@@ -1392,16 +1465,21 @@ class TestRunHybridIngest:
         embedder = WorkerEmbedder()
         with patch("runners.run_hybrid_ingest.MONITOR_RETRY_SECONDS", 0.001):
             run_multi_streamer_ingest(
-                ["jasontheween", "stableronaldo"], monitor=FakeMonitor(),
+                ["jasontheween", "stableronaldo"],
+                monitor=FakeMonitor(),
                 build_storage=lambda: FakeRepositories(FakeStore()),
                 build_ingest=lambda: {"embedder": embedder},
-                controller=controller, out=logs.append, should_stop=recovered.is_set,
+                controller=controller,
+                out=logs.append,
+                should_stop=recovered.is_set,
             )
         assert calls == {"jasontheween": 2, "stableronaldo": 1}
         assert peak == {"jasontheween": 1, "stableronaldo": 1}
         assert active == {"jasontheween": 0, "stableronaldo": 0}
         assert embedder.load_calls == 1
-        assert any("event=controller_retry streamer=jasontheween phase=controller error=RuntimeError" in line for line in logs)
+        assert any(
+            "event=controller_retry streamer=jasontheween phase=controller error=RuntimeError" in line for line in logs
+        )
         assert not any("private details" in line for line in logs)
 
     def test_permanent_controller_auth_failure_is_visible_without_stopping_peer(self) -> None:
@@ -1424,10 +1502,12 @@ class TestRunHybridIngest:
                 failure_logged.set()
 
         run_multi_streamer_ingest(
-            ["jasontheween", "stableronaldo"], monitor=FakeMonitor(),
+            ["jasontheween", "stableronaldo"],
+            monitor=FakeMonitor(),
             build_storage=lambda: FakeRepositories(FakeStore()),
             build_ingest=lambda: {"embedder": WorkerEmbedder()},
-            controller=controller, out=out,
+            controller=controller,
+            out=out,
             should_stop=lambda: healthy_ran.is_set() and failure_logged.is_set(),
         )
         assert calls == {"jasontheween": 1, "stableronaldo": 1}
@@ -1443,14 +1523,25 @@ class TestRunHybridIngest:
             polls.append(now[0])
             return []
 
-        with patch.object(monitor, "list_archive_vods_since", side_effect=archives), patch(
-            "runners.run_hybrid_ingest.time.monotonic", side_effect=lambda: now[0],
-        ), patch("runners.run_hybrid_ingest._sleep_interruptibly", side_effect=lambda delay, stop: now.__setitem__(0, now[0] + delay)):
+        with (
+            patch.object(monitor, "list_archive_vods_since", side_effect=archives),
+            patch(
+                "runners.run_hybrid_ingest.time.monotonic",
+                side_effect=lambda: now[0],
+            ),
+            patch(
+                "runners.run_hybrid_ingest._sleep_interruptibly",
+                side_effect=lambda delay, stop: now.__setitem__(0, now[0] + delay),
+            ),
+        ):
             run_hybrid_ingest(
-                "alice", monitor=monitor, out=logs.append,
+                "alice",
+                monitor=monitor,
+                out=logs.append,
                 build_storage=lambda: FakeRepositories(FakeStore()),
                 build_ingest=lambda: {"embedder": object()},
-                should_stop=lambda: len(polls) >= 6, watch_poll_seconds=30,
+                should_stop=lambda: len(polls) >= 6,
+                watch_poll_seconds=30,
             )
         assert polls == [0, 30, 60, 90, 120, 150]
         assert sum("event=controller_poll streamer=alice phase=watch" in line for line in logs) == 3
@@ -1494,15 +1585,23 @@ class TestRunHybridIngest:
             else:
                 time.sleep(0.001)
 
-        with patch("runners.run_hybrid_ingest._sleep_interruptibly", side_effect=wait), patch(
-            "runners.run_hybrid_ingest.random.uniform", side_effect=lambda low, high: high,
+        with (
+            patch("runners.run_hybrid_ingest._sleep_interruptibly", side_effect=wait),
+            patch(
+                "runners.run_hybrid_ingest.random.uniform",
+                side_effect=lambda low, high: high,
+            ),
         ):
             run_hybrid_ingest(
-                "alice", monitor=FakeMonitor(live_sequence=[True]), out=out,
+                "alice",
+                monitor=FakeMonitor(live_sequence=[True]),
+                out=out,
                 build_storage=lambda: FakeRepositories(FakeStore()),
                 build_ingest=lambda: {"embedder": object()},
-                live_source_factory=Source, session_factory=Session,
-                should_stop=stop.is_set, session_wait_seconds=0.001,
+                live_source_factory=Source,
+                session_factory=Session,
+                should_stop=stop.is_set,
+                session_wait_seconds=0.001,
             )
         assert delays == ([5, 5] if request_error else [5, 10])
         assert any("event=controller_recovered" in line for line in logs) is request_error
@@ -1547,15 +1646,23 @@ class TestRunHybridIngest:
             else:
                 time.sleep(0.001)
 
-        with patch("runners.run_hybrid_ingest._sleep_interruptibly", side_effect=wait), patch(
-            "runners.run_hybrid_ingest.random.uniform", side_effect=lambda low, high: high,
+        with (
+            patch("runners.run_hybrid_ingest._sleep_interruptibly", side_effect=wait),
+            patch(
+                "runners.run_hybrid_ingest.random.uniform",
+                side_effect=lambda low, high: high,
+            ),
         ):
             run_hybrid_ingest(
-                "alice", monitor=FakeMonitor(vods=[{"id": "vod", "url": "https://www.twitch.tv/videos/vod"}]),
-                out=out, build_storage=lambda: FakeRepositories(FakeStore()),
+                "alice",
+                monitor=FakeMonitor(vods=[{"id": "vod", "url": "https://www.twitch.tv/videos/vod"}]),
+                out=out,
+                build_storage=lambda: FakeRepositories(FakeStore()),
                 build_ingest=lambda: {"embedder": object()},
-                historical_source_factory=Source, session_factory=Session,
-                should_stop=stop.is_set, backlog_live_poll_seconds=0.001,
+                historical_source_factory=Source,
+                session_factory=Session,
+                should_stop=stop.is_set,
+                backlog_live_poll_seconds=0.001,
             )
         assert delays == [5, 5]
         assert any("event=controller_recovered streamer=alice phase=backlog_session" in line for line in logs)
@@ -1589,11 +1696,16 @@ class TestRunHybridIngest:
         monitor = FakeMonitor(live_sequence=[False, True])
         with patch.object(monitor, "list_archive_vods_since", side_effect=twitch_failure()):
             run_hybrid_ingest(
-                "alice", monitor=monitor, out=out,
+                "alice",
+                monitor=monitor,
+                out=out,
                 build_storage=lambda: FakeRepositories(FakeStore()),
                 build_ingest=lambda: {"embedder": object()},
-                live_source_factory=Source, session_factory=Session,
-                should_stop=stop.is_set, retry_seconds=0.001, session_wait_seconds=0.001,
+                live_source_factory=Source,
+                session_factory=Session,
+                should_stop=stop.is_set,
+                retry_seconds=0.001,
+                session_wait_seconds=0.001,
             )
         assert observed_recovery.is_set()
         assert not any("event=controller_progress" in line for line in logs)
@@ -1625,10 +1737,13 @@ class TestRunHybridIngest:
         with patch.object(monitor, "is_live", side_effect=is_live):
             with pytest.raises(RuntimeError, match="unexpected controller poll failure"):
                 run_hybrid_ingest(
-                    "alice", monitor=monitor, out=lambda line: None,
+                    "alice",
+                    monitor=monitor,
+                    out=lambda line: None,
                     build_storage=lambda: FakeRepositories(FakeStore()),
                     build_ingest=lambda: {"embedder": object()},
-                    historical_source_factory=FakeSource, session_factory=Session,
+                    historical_source_factory=FakeSource,
+                    session_factory=Session,
                     backlog_live_poll_seconds=0.001,
                 )
         assert stop.is_set() and finished.is_set()
@@ -1672,11 +1787,15 @@ class TestRunHybridIngest:
 
         with patch.object(monitor, "is_live", side_effect=is_live):
             result = run_hybrid_ingest(
-                "alice", monitor=monitor, out=out,
+                "alice",
+                monitor=monitor,
+                out=out,
                 build_storage=lambda: FakeRepositories(FakeStore()),
                 build_ingest=lambda: {"embedder": object()},
-                historical_source_factory=FakeSource, session_factory=Session,
-                should_stop=completed.is_set, backlog_live_poll_seconds=0.001,
+                historical_source_factory=FakeSource,
+                session_factory=Session,
+                should_stop=completed.is_set,
+                backlog_live_poll_seconds=0.001,
             )
         assert committed.is_set() and completed.is_set()
         assert result.backlog_ingested == 1
@@ -1686,23 +1805,42 @@ class TestRunHybridIngest:
     @pytest.mark.parametrize("retryable", [True, False])
     def test_saved_cursor_lookup_propagates_twitch_failures_without_marking_absent(self, retryable) -> None:
         store = FakeStore()
-        store.set_video(video_id=1, creator_id=1, url="https://www.twitch.tv/videos/saved", title="saved", processed=False, status="indexing")
-        store.set_state(vod_platform_id="saved", video_id=1, streamer="alice", last_ingested_seconds=60, last_seen_duration_seconds=120)
+        store.set_video(
+            video_id=1,
+            creator_id=1,
+            url="https://www.twitch.tv/videos/saved",
+            title="saved",
+            processed=False,
+            status="indexing",
+        )
+        store.set_state(
+            vod_platform_id="saved",
+            video_id=1,
+            streamer="alice",
+            last_ingested_seconds=60,
+            last_seen_duration_seconds=120,
+        )
         monitor = FakeMonitor()
         with patch.object(monitor, "get_archive_vod_by_id", side_effect=twitch_failure(retryable=retryable)):
             with pytest.raises(TwitchRequestError):
                 _build_backlog(
-                    twitch_monitor=monitor, videos=store, ingest_states=store,
-                    streamer="alice", user_id="user-1", days=1,
-                    skipped_vods_logged=set(), out=lambda line: None,
+                    twitch_monitor=monitor,
+                    videos=store,
+                    ingest_states=store,
+                    streamer="alice",
+                    user_id="user-1",
+                    days=1,
+                    skipped_vods_logged=set(),
+                    out=lambda line: None,
                 )
         assert store.get_video_status(1) == "indexing"
         assert store.vod_state["saved"].last_ingested_seconds == 60
 
     def test_normalize_streamers_accepts_repeated_and_csv_values(self) -> None:
-        assert _normalize_streamers(
-            ["JasonTheWeen", "stableronaldo, jasontheween"]
-        ) == ["jasontheween", "stableronaldo"]
+        assert _normalize_streamers(["JasonTheWeen", "stableronaldo, jasontheween"]) == [
+            "jasontheween",
+            "stableronaldo",
+        ]
 
     def test_main_returns_zero(self) -> None:
         import runners.run_hybrid_ingest as module
@@ -1720,9 +1858,7 @@ class TestRunHybridIngest:
         calls: list[tuple[list[str], int]] = []
         original = module.run_multi_streamer_ingest
         try:
-            module.run_multi_streamer_ingest = lambda streamers, days: calls.append(
-                (streamers, days)
-            )
+            module.run_multi_streamer_ingest = lambda streamers, days: calls.append((streamers, days))
             assert main(["--days", "30"]) == 0
         finally:
             module.run_multi_streamer_ingest = original

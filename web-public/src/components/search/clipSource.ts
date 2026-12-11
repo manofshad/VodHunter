@@ -6,9 +6,7 @@ export type ClipDraft =
   | { kind: "upload-selected"; file: File; durationSeconds?: number }
   | { kind: "upload-restored"; filename: string };
 
-export type ClipSourceMetadata =
-  | { kind: "link"; url: string }
-  | { kind: "upload"; filename: string };
+export type ClipSourceMetadata = { kind: "link"; url: string } | { kind: "upload"; filename: string };
 
 export const VIDEO_FILE_ACCEPT = ".mp4,.mov,.m4v,.webm,.mkv";
 const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;

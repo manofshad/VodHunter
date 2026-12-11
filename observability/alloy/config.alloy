@@ -1,7 +1,3 @@
-// Grafana Cloud pipeline for the first VodHunter observability slice.
-// Credentials are injected by Compose/Coolify and are intentionally not
-// committed to the repository.
-
 prometheus.scrape "vodhunter_api" {
   targets         = discovery.relabel.vodhunter_api_metrics.output
   metrics_path    = "/internal/metrics"
@@ -75,8 +71,6 @@ loki.source.docker "vodhunter_api" {
 }
 
 loki.process "vodhunter_api" {
-  // The API emits JSON logs with a canonical lowercase level. Keep the regex
-  // fallback during rolling deployments and for any legacy Uvicorn lines.
   stage.json {
     expressions = {
       level                    = "level",
@@ -116,8 +110,6 @@ loki.process "vodhunter_api" {
     }
   }
 
-  // IDs and URLs are intentionally structured metadata rather than Loki
-  // stream labels: they are useful for lookup but have unbounded cardinality.
   stage.structured_metadata {
     values = {
       logger                   = "",
@@ -161,9 +153,6 @@ loki.source.docker "vodhunter_worker" {
 }
 
 loki.process "vodhunter_worker" {
-  // Worker output is intentionally low-cardinality key/value text. Promote
-  // only the bounded action and mode values; streamer/VOD identity remains
-  // structured metadata and can be parsed for drill-down queries.
   stage.regex {
     expression = "^(?P<action>[a-z_]+)"
   }

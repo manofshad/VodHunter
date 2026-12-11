@@ -6,7 +6,14 @@ import { createSearchHistoryEntry, SearchHistoryEntry } from "./searchHistory";
 import { isSupportedClipUrl } from "./searchUtils";
 import { isSearchToken, parseSharedSearchLocation, sharedSearchPath } from "./sharedSearch";
 import { useSearchHistory } from "./useSearchHistory";
-import { ClipDraft, ClipSourceMetadata, parseClipSource, restoredDraft, sourceFromJob, validateClipFile } from "./clipSource";
+import {
+  ClipDraft,
+  ClipSourceMetadata,
+  parseClipSource,
+  restoredDraft,
+  sourceFromJob,
+  validateClipFile,
+} from "./clipSource";
 
 const ACTIVE_SEARCH_STORAGE_KEY = "vodhunter-public-active-search";
 
@@ -17,7 +24,12 @@ interface ActiveSearchState {
   streamedTo?: string;
 }
 
-function persistActiveSearch(searchToken: string, source: ClipSourceMetadata, streamedFrom: string, streamedTo: string): void {
+function persistActiveSearch(
+  searchToken: string,
+  source: ClipSourceMetadata,
+  streamedFrom: string,
+  streamedTo: string,
+): void {
   window.localStorage.setItem(
     ACTIVE_SEARCH_STORAGE_KEY,
     JSON.stringify({ searchToken, source, streamedFrom, streamedTo }),
@@ -39,9 +51,12 @@ function readActiveSearch(): ActiveSearchState | null {
     if (!parsed || typeof parsed !== "object" || !("searchToken" in parsed) || !isSearchToken(parsed.searchToken)) {
       return null;
     }
-    const source = "source" in parsed ? parseClipSource(parsed.source)
-      : "tiktokUrl" in parsed && typeof parsed.tiktokUrl === "string" && parsed.tiktokUrl.trim()
-        ? { kind: "link", url: parsed.tiktokUrl } satisfies ClipSourceMetadata : null;
+    const source =
+      "source" in parsed
+        ? parseClipSource(parsed.source)
+        : "tiktokUrl" in parsed && typeof parsed.tiktokUrl === "string" && parsed.tiktokUrl.trim()
+          ? ({ kind: "link", url: parsed.tiktokUrl } satisfies ClipSourceMetadata)
+          : null;
     if (!source) {
       return null;
     }
@@ -111,9 +126,15 @@ export function useSearchPage(): SearchPageState {
   const { entries: historyEntries, addEntry, clearEntries: onClearHistory } = useSearchHistory();
 
   const selectedFile = source.kind === "upload-selected" ? source.file : null;
-  const canSubmit = source.kind === "link" ? source.url.trim().length > 0
-    : source.kind === "upload-selected" && !validateClipFile(source.file, source.durationSeconds);
-  const searchButtonLabel = submitting ? activeSearchStage === "uploading" ? "Uploading..." : "Searching..." : "Search";
+  const canSubmit =
+    source.kind === "link"
+      ? source.url.trim().length > 0
+      : source.kind === "upload-selected" && !validateClipFile(source.file, source.durationSeconds);
+  const searchButtonLabel = submitting
+    ? activeSearchStage === "uploading"
+      ? "Uploading..."
+      : "Searching..."
+    : "Search";
 
   useEffect(() => {
     if (!selectedFile || typeof URL.createObjectURL !== "function") {
@@ -128,8 +149,9 @@ export function useSearchPage(): SearchPageState {
         return;
       }
       const durationSeconds = video.duration;
-      setSource((current) => current.kind === "upload-selected" && current.file === selectedFile
-        ? { ...current, durationSeconds } : current);
+      setSource((current) =>
+        current.kind === "upload-selected" && current.file === selectedFile ? { ...current, durationSeconds } : current,
+      );
       const fileError = validateClipFile(selectedFile, durationSeconds);
       if (fileError) {
         setRequestError(fileError);
@@ -184,8 +206,6 @@ export function useSearchPage(): SearchPageState {
   useEffect(() => {
     const sharedSearch = parseSharedSearchLocation(window.location);
     if (sharedSearch.kind !== "none") {
-      // A share link is explicit navigation and must never resume a different,
-      // older search saved by this browser.
       clearActiveSearch();
       if (sharedSearch.kind === "invalid") {
         setRequestError("This VodHunter search link is invalid.");
@@ -259,8 +279,12 @@ export function useSearchPage(): SearchPageState {
         return job.input_type === "upload" ? { kind: "upload-empty" } : { kind: "link", url: "" };
       }
       const submittedUpload = submittedUploadRef.current;
-      if (jobSource.kind === "upload" && current.kind === "upload-selected"
-        && submittedUpload?.searchToken === job.search_token && submittedUpload.file === current.file) {
+      if (
+        jobSource.kind === "upload" &&
+        current.kind === "upload-selected" &&
+        submittedUpload?.searchToken === job.search_token &&
+        submittedUpload.file === current.file
+      ) {
         return current;
       }
       return restoredDraft(jobSource);
@@ -284,12 +308,7 @@ export function useSearchPage(): SearchPageState {
       setCompletedSearchFeedback(job.result?.found ? { searchToken: job.search_token, feedback: job.feedback } : null);
       setRequestError(null);
       if (job.result && jobSource) {
-        const historyEntry = createSearchHistoryEntry(
-          job.result,
-          jobSource,
-          job.created_at,
-          job.search_token,
-        );
+        const historyEntry = createSearchHistoryEntry(job.result, jobSource, job.created_at, job.search_token);
         if (historyEntry) {
           addEntry(historyEntry);
         }
@@ -374,7 +393,8 @@ export function useSearchPage(): SearchPageState {
       if (!isSearchToken(created.search_token)) {
         throw new Error("Could not open the search. Please refresh and try again.");
       }
-      submittedUploadRef.current = input.kind === "upload" ? { searchToken: created.search_token, file: input.file } : null;
+      submittedUploadRef.current =
+        input.kind === "upload" ? { searchToken: created.search_token, file: input.file } : null;
       persistActiveSearch(created.search_token, nextSubmittedSource, submittedStreamedFrom, submittedStreamedTo);
       window.history.replaceState(null, "", sharedSearchPath(created.search_token));
       setActiveSearchToken(created.search_token);
@@ -406,9 +426,13 @@ export function useSearchPage(): SearchPageState {
     setActiveSearchToken(entry.searchToken);
     setActiveSearchStage(entry.searchToken ? "validating" : null);
     setSubmitting(entry.searchToken !== null);
-    setRequestError(entry.searchToken ? null : entry.source.kind === "upload"
-      ? "Choose the video file and search again to view results."
-      : "Search again to view results for this saved clip.");
+    setRequestError(
+      entry.searchToken
+        ? null
+        : entry.source.kind === "upload"
+          ? "Choose the video file and search again to view results."
+          : "Search again to view results for this saved clip.",
+    );
     window.history.replaceState(null, "", entry.searchToken ? sharedSearchPath(entry.searchToken) : "/");
   };
 

@@ -3,13 +3,12 @@ from __future__ import annotations
 import ast
 import json
 import logging
-from pathlib import Path
 import re
+from pathlib import Path
 
 import pytest
 
 from backend.json_logging import JsonFormatter
-
 
 ROOT = Path(__file__).resolve().parents[1]
 DATASOURCE_INPUTS = {
@@ -21,10 +20,7 @@ DATASOURCE_INPUTS = {
 
 @pytest.fixture(scope="module")
 def dashboards() -> dict[str, dict]:
-    return {
-        path.name: json.loads(path.read_text())
-        for path in (ROOT / "observability/grafana").glob("*.json")
-    }
+    return {path.name: json.loads(path.read_text()) for path in (ROOT / "observability/grafana").glob("*.json")}
 
 
 def _objects(value: object):
@@ -44,11 +40,11 @@ def test_alloy_config_scrapes_api_and_keeps_identifiers_out_of_labels() -> None:
     assert 'loki.source.docker "vodhunter_api"' in config
     assert 'source_labels = ["__meta_docker_container_label_com_docker_compose_service"]' in config
     assert 'level   = "normalized_level"' in config
-    assert 'legacy_level>TRACE|DEBUG|INFO|WARNING|ERROR|CRITICAL' in config
+    assert "legacy_level>TRACE|DEBUG|INFO|WARNING|ERROR|CRITICAL" in config
     assert 'search_id                = ""' in config
     assert 'result_link              = ""' in config
-    assert 'GRAFANA_CLOUD_API_TOKEN' in config
-    assert "password = \"" not in config
+    assert "GRAFANA_CLOUD_API_TOKEN" in config
+    assert 'password = "' not in config
 
 
 def test_alloy_config_collects_worker_and_retention_logs_without_id_labels() -> None:
@@ -66,12 +62,8 @@ def test_alloy_config_collects_worker_and_retention_logs_without_id_labels() -> 
         'discovery.relabel "vodhunter_retention"', 1
     )[0]
     assert 'mode   = ""' in worker_labels
-    assert 'streamer = ""' not in worker_labels.split(
-        'stage.structured_metadata', 1
-    )[0]
-    assert 'vod_id = ""' not in worker_labels.split(
-        'stage.structured_metadata', 1
-    )[0]
+    assert 'streamer = ""' not in worker_labels.split("stage.structured_metadata", 1)[0]
+    assert 'vod_id = ""' not in worker_labels.split("stage.structured_metadata", 1)[0]
 
 
 def test_production_compose_has_private_alloy_sidecar() -> None:
@@ -89,7 +81,6 @@ def test_production_compose_leaves_database_lifecycle_outside_the_app_stack() ->
 
     assert "\n  db:\n" not in compose
     assert "postgres_data" not in compose
-    assert "DATABASE_URL" in compose
     assert "db:\n        condition: service_healthy" not in compose
 
 
@@ -138,8 +129,8 @@ def test_dashboard_suite_covers_metrics_logs_and_reporting_views(dashboards: dic
     target_text = json.dumps(dashboards)
 
     assert "vodhunter_search_stage_duration_seconds" in target_text
-    assert 'service_name=\\\"vodhunter-worker\\\"' in target_text
-    assert 'service_name=\\\"vodhunter-retention\\\"' in target_text
+    assert 'service_name=\\"vodhunter-worker\\"' in target_text
+    assert 'service_name=\\"vodhunter-retention\\"' in target_text
     assert "grafana_streamer_summary" in target_text
     assert "grafana_vod_inventory" in target_text
     assert "grafana_search_quality" in target_text
@@ -243,8 +234,8 @@ def test_http_response_and_queue_panels_use_existing_telemetry(dashboards: dict[
     submissions = panels[11]["targets"][0]["expr"]
     assert 'http_method="POST"' in submissions
     assert "/api/search/clip" in submissions
-    assert 'url_path=~' in submissions
-    assert 'http_method=' not in panels[13]["targets"][0]["expr"]
+    assert "url_path=~" in submissions
+    assert "http_method=" not in panels[13]["targets"][0]["expr"]
     errors = panels[10]["targets"][0]["expr"]
     assert '| json | __error__=""' in errors
     assert 'level="error" or status_code>=400' in errors

@@ -1,16 +1,12 @@
-"""Persistence for resumable Twitch VOD ingestion cursors."""
-
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from storage.database import PostgresDatabase
 from storage.records import VodIngestStateRecord
 
 
 class IngestStateRepository:
-    """Read and mutate the cursor for an in-progress VOD."""
-
     def __init__(self, database: PostgresDatabase) -> None:
         self.database = database
 
@@ -41,7 +37,7 @@ class IngestStateRepository:
         last_ingested_seconds: int,
         last_seen_duration_seconds: int,
     ) -> None:
-        updated_at = datetime.now(timezone.utc)
+        updated_at = datetime.now(UTC)
         with self.database.connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(

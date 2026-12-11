@@ -1,25 +1,22 @@
 from __future__ import annotations
 
+import os
+import sys
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import sha256
 from io import BytesIO
-import os
 from pathlib import Path
-import sys
 from threading import Lock
-import time
-from typing import Any, Callable, Protocol
+from typing import Any, Protocol
 
 import numpy as np
-
 
 NMFP_CODE_COMMIT = "15c6f3bcdf6a6da1daddfe47a1ffa5a0d22deadc"
 NMFP_MODEL_ARCHIVE_RECORD = "zenodo-15719945"
 NMFP_MODEL_ARCHIVE_MD5 = "ee8a3358fc5e5cdd09d6d2245d395021"
-NMFP_MODEL_VERSION = (
-    "nmfp-triplet@15c6f3bcdf6a6da1daddfe47a1ffa5a0d22deadc"
-    "+zenodo-15719945+ckpt-100"
-)
+NMFP_MODEL_VERSION = "nmfp-triplet@15c6f3bcdf6a6da1daddfe47a1ffa5a0d22deadc+zenodo-15719945+ckpt-100"
 NMFP_PREPROCESSING_VERSION = "nmfp-8khz-mono-1s-hop0.5-mel-v1"
 NMFP_MODEL_CONFIG_NAME = "nmfp-triplet"
 NMFP_SAMPLE_RATE = 8000
@@ -59,11 +56,9 @@ class NMFPExtractionResult:
 
 
 class _InferenceBackend(Protocol):
-    def preprocess(self, audio: np.ndarray) -> np.ndarray:
-        ...
+    def preprocess(self, audio: np.ndarray) -> np.ndarray: ...
 
-    def infer(self, mel_segments: np.ndarray, batch_size: int) -> np.ndarray:
-        ...
+    def infer(self, mel_segments: np.ndarray, batch_size: int) -> np.ndarray: ...
 
 
 def segment_audio_windows(
@@ -73,13 +68,11 @@ def segment_audio_windows(
     window_seconds: float = NMFP_WINDOW_SECONDS,
     hop_seconds: float = NMFP_HOP_SECONDS,
 ) -> np.ndarray:
-    """Segment mono audio exactly like NMFP inference, discarding a short tail."""
-
     values = np.asarray(audio, dtype=np.float32)
     if values.ndim != 1:
         raise ValueError("NMFP audio must be mono")
-    window_samples = int(round(float(sample_rate) * float(window_seconds)))
-    hop_samples = int(round(float(sample_rate) * float(hop_seconds)))
+    window_samples = round(float(sample_rate) * float(window_seconds))
+    hop_samples = round(float(sample_rate) * float(hop_seconds))
     if window_samples <= 0 or hop_samples <= 0 or hop_samples > window_samples:
         raise ValueError("Invalid NMFP window/hop configuration")
     if len(values) < window_samples:
@@ -94,8 +87,6 @@ def segment_audio_windows(
 
 
 class _UpstreamNMFPBackend:
-    """Persistent adapter around the pinned upstream TensorFlow model."""
-
     def __init__(self, repository_path: Path, model_config_path: Path):
         if not repository_path.exists():
             raise NMFPConfigurationError(f"NMFP repository does not exist: {repository_path}")
@@ -104,8 +95,7 @@ class _UpstreamNMFPBackend:
         repository_commit = _read_repository_commit(repository_path)
         if repository_commit != NMFP_CODE_COMMIT:
             raise NMFPConfigurationError(
-                f"Expected NMFP source commit {NMFP_CODE_COMMIT}, got "
-                f"{repository_commit or '<unverifiable>'}"
+                f"Expected NMFP source commit {NMFP_CODE_COMMIT}, got {repository_commit or '<unverifiable>'}"
             )
 
         repository = str(repository_path.resolve())
@@ -120,7 +110,7 @@ class _UpstreamNMFPBackend:
                 get_fingerprinter,
             )
             from nmfp.utils import load_config
-        except Exception as exc:  # pragma: no cover - depends on production runtime
+        except Exception as exc:
             raise NMFPConfigurationError(
                 "NMFP runtime requires TensorFlow 2.13, Essentia, and the pinned neural-music-fp source"
             ) from exc
@@ -130,9 +120,7 @@ class _UpstreamNMFPBackend:
         model = get_fingerprinter(config, trainable=False)
         checkpoint_index = get_checkpoint_index_and_restore_model(model, str(model_config_path.parent))
         if int(checkpoint_index) != NMFP_CHECKPOINT_INDEX:
-            raise NMFPConfigurationError(
-                f"Expected NMFP checkpoint {NMFP_CHECKPOINT_INDEX}, loaded {checkpoint_index}"
-            )
+            raise NMFPConfigurationError(f"Expected NMFP checkpoint {NMFP_CHECKPOINT_INDEX}, loaded {checkpoint_index}")
 
         self._melspec = Melspec_layer(
             segment_duration=NMFP_WINDOW_SECONDS,
@@ -152,9 +140,6 @@ class _UpstreamNMFPBackend:
             reduce_retracing=True,
         )
 
-        # Build/restore all deferred variables during the measured cold-start
-        # phase. Calling a second batch shape forces TensorFlow to create its
-        # relaxed-shape graph now instead of retracing on the first real clip.
         warm_audio = np.zeros(NMFP_SAMPLE_RATE, dtype=np.float32)
         warm_mel = self.preprocess(warm_audio)
         warm_embedding = self.infer(warm_mel, batch_size=1)
@@ -191,16 +176,13 @@ class _UpstreamNMFPBackend:
             except (KeyError, TypeError) as exc:
                 raise NMFPConfigurationError(f"NMFP config is missing {'.'.join(path)}") from exc
             if value != wanted:
-                raise NMFPConfigurationError(
-                    f"NMFP config {'.'.join(path)} must be {wanted!r}, got {value!r}"
-                )
+                raise NMFPConfigurationError(f"NMFP config {'.'.join(path)} must be {wanted!r}, got {value!r}")
 
     @staticmethod
     def _validate_embeddings(embeddings: np.ndarray) -> None:
         if embeddings.ndim != 2 or embeddings.shape[1] != NMFP_EMBEDDING_DIM:
             raise NMFPConfigurationError(
-                f"NMFP checkpoint must emit (*, {NMFP_EMBEDDING_DIM}) embeddings, "
-                f"got {embeddings.shape}"
+                f"NMFP checkpoint must emit (*, {NMFP_EMBEDDING_DIM}) embeddings, got {embeddings.shape}"
             )
 
     def preprocess(self, audio: np.ndarray) -> np.ndarray:
@@ -226,8 +208,6 @@ BackendFactory = Callable[[Path, Path], _InferenceBackend]
 
 
 class NMFPFingerprinter:
-    """Thread-safe, lazy, process-persistent NMFP fingerprint extractor."""
-
     model_version = NMFP_MODEL_VERSION
     preprocessing_version = NMFP_PREPROCESSING_VERSION
     embedding_dim = NMFP_EMBEDDING_DIM
@@ -243,9 +223,7 @@ class NMFPFingerprinter:
         batch_size: int = 256,
         backend_factory: BackendFactory | None = None,
     ):
-        self.repository_path = Path(
-            repository_path or os.getenv("NMFP_REPOSITORY_PATH", "/opt/neural-music-fp")
-        )
+        self.repository_path = Path(repository_path or os.getenv("NMFP_REPOSITORY_PATH", "/opt/neural-music-fp"))
         self.model_config_path = Path(
             model_config_path
             or os.getenv(
@@ -257,9 +235,6 @@ class NMFPFingerprinter:
         self._backend_factory = backend_factory or _UpstreamNMFPBackend
         self._backend: _InferenceBackend | None = None
         self._load_lock = Lock()
-        # The upstream mel-spectrogram layer and TensorFlow model are both
-        # process-persistent objects. Treat feature extraction plus inference
-        # as one critical section so callers can safely share one model.
         self._extraction_lock = Lock()
 
     @property
@@ -267,8 +242,6 @@ class NMFPFingerprinter:
         return self._backend is not None
 
     def load(self) -> int:
-        """Load, restore, and warm the pinned model, returning startup milliseconds."""
-
         _backend, _cold_start, load_ms = self._ensure_loaded()
         return load_ms
 
@@ -365,10 +338,9 @@ class NMFPFingerprinter:
             inference_ms = _duration_ms(time.perf_counter() - inference_started_at)
         self._validate_output(embeddings)
 
-        timestamps = (
-            float(offset_seconds)
-            + np.arange(len(embeddings), dtype=np.float32) * NMFP_HOP_SECONDS
-        ).astype(np.float32)
+        timestamps = (float(offset_seconds) + np.arange(len(embeddings), dtype=np.float32) * NMFP_HOP_SECONDS).astype(
+            np.float32
+        )
         metrics = NMFPExtractionMetrics(
             cold_start=cold_start,
             model_load_duration_ms=load_ms,
@@ -395,16 +367,13 @@ class NMFPFingerprinter:
             )
         if preprocessing_version != NMFP_PREPROCESSING_VERSION:
             raise NMFPVersionMismatchError(
-                "Expected preprocessing version "
-                f"{NMFP_PREPROCESSING_VERSION}, got {preprocessing_version or '<empty>'}"
+                f"Expected preprocessing version {NMFP_PREPROCESSING_VERSION}, got {preprocessing_version or '<empty>'}"
             )
 
     @staticmethod
     def _validate_output(embeddings: np.ndarray) -> None:
         if embeddings.ndim != 2 or embeddings.shape[1] != NMFP_EMBEDDING_DIM:
-            raise NMFPConfigurationError(
-                f"NMFP must emit an (N, {NMFP_EMBEDDING_DIM}) array, got {embeddings.shape}"
-            )
+            raise NMFPConfigurationError(f"NMFP must emit an (N, {NMFP_EMBEDDING_DIM}) array, got {embeddings.shape}")
         if not np.all(np.isfinite(embeddings)):
             raise NMFPConfigurationError("NMFP emitted non-finite embeddings")
 
@@ -412,19 +381,17 @@ class NMFPFingerprinter:
 def _read_wav(source: str | Path | BytesIO) -> tuple[np.ndarray, int]:
     try:
         import soundfile as sf
-    except ImportError as exc:  # pragma: no cover - production dependency failure
+    except ImportError as exc:
         raise NMFPConfigurationError("soundfile is required for NMFP WAV input") from exc
     audio, sample_rate = sf.read(source, dtype="float32", always_2d=False)
     return np.asarray(audio, dtype=np.float32), int(sample_rate)
 
 
 def _duration_ms(seconds: float) -> int:
-    return max(0, int(round(float(seconds) * 1000.0)))
+    return max(0, round(float(seconds) * 1000.0))
 
 
 def _read_repository_commit(repository_path: Path) -> str | None:
-    """Read the checkout identity without launching a per-request git process."""
-
     git_dir = repository_path / ".git"
     if git_dir.is_file():
         value = git_dir.read_text(encoding="utf-8").strip()
@@ -452,8 +419,6 @@ def _read_repository_commit(repository_path: Path) -> str | None:
 
 
 def model_artifact_identity() -> str:
-    """Stable non-secret identity suitable for health checks and logs."""
-
     value = (
         f"{NMFP_MODEL_VERSION}|{NMFP_PREPROCESSING_VERSION}|"
         f"dim={NMFP_EMBEDDING_DIM}|archive-md5={NMFP_MODEL_ARCHIVE_MD5}"
