@@ -76,7 +76,14 @@ describe("createSearchHistoryEntry", () => {
   });
 
   it("does not create entries for unsuccessful or unusable results", () => {
-    expect(createSearchHistoryEntry(matchedResult({ found: false }), { kind: "link", url: "https://tiktok.com/t/abc" }, "now", "A".repeat(43))).toBeNull();
+    expect(
+      createSearchHistoryEntry(
+        matchedResult({ found: false }),
+        { kind: "link", url: "https://tiktok.com/t/abc" },
+        "now",
+        "A".repeat(43),
+      ),
+    ).toBeNull();
     expect(
       createSearchHistoryEntry(
         matchedResult({ video_url_at_timestamp: null }),
@@ -169,43 +176,97 @@ describe("history display helpers", () => {
   });
 });
 
-
 it("migrates old URL history under the existing key and keeps upload identities distinct by token", () => {
-  const legacy = { id: "legacy", searchedAt: "2026-10-01T12:00:00Z", tiktokUrl: "https://tiktok.com/t/abc", streamer: "jason", profileImageUrl: null,
-    streamTitle: "Stream", twitchUrlAtTimestamp: "https://twitch.tv/videos/1?t=1s", timestampSeconds: 1, additionalMatchCount: 0 };
+  const legacy = {
+    id: "legacy",
+    searchedAt: "2026-10-01T12:00:00Z",
+    tiktokUrl: "https://tiktok.com/t/abc",
+    streamer: "jason",
+    profileImageUrl: null,
+    streamTitle: "Stream",
+    twitchUrlAtTimestamp: "https://twitch.tv/videos/1?t=1s",
+    timestampSeconds: 1,
+    additionalMatchCount: 0,
+  };
   window.localStorage.setItem(SEARCH_HISTORY_STORAGE_KEY, JSON.stringify([legacy]));
-  expect(readSearchHistory()[0]).toEqual({ id: "legacy", searchToken: null, searchedAt: legacy.searchedAt, source: { kind: "link", url: legacy.tiktokUrl }, streamer: "jason", profileImageUrl: null,
-    streamTitle: "Stream", twitchUrlAtTimestamp: legacy.twitchUrlAtTimestamp, timestampSeconds: 1, additionalMatchCount: 0 });
+  expect(readSearchHistory()[0]).toEqual({
+    id: "legacy",
+    searchToken: null,
+    searchedAt: legacy.searchedAt,
+    source: { kind: "link", url: legacy.tiktokUrl },
+    streamer: "jason",
+    profileImageUrl: null,
+    streamTitle: "Stream",
+    twitchUrlAtTimestamp: legacy.twitchUrlAtTimestamp,
+    timestampSeconds: 1,
+    additionalMatchCount: 0,
+  });
   for (const searchToken of ["A".repeat(43), "B".repeat(43)]) {
-    const entry = createSearchHistoryEntry(matchedResult(), { kind: "upload", filename: "same-name.mp4" }, "2026-10-12T12:00:00Z", searchToken);
-    if (!entry) { throw new Error("Expected a usable uploaded match"); }
+    const entry = createSearchHistoryEntry(
+      matchedResult(),
+      { kind: "upload", filename: "same-name.mp4" },
+      "2026-10-12T12:00:00Z",
+      searchToken,
+    );
+    if (!entry) {
+      throw new Error("Expected a usable uploaded match");
+    }
     addSearchHistoryEntry(entry);
   }
   const entries = readSearchHistory();
-  expect(entries.map((entry) => entry.id)).toEqual([`upload::${"B".repeat(43)}`, `upload::${"A".repeat(43)}`, "legacy"]);
+  expect(entries.map((entry) => entry.id)).toEqual([
+    `upload::${"B".repeat(43)}`,
+    `upload::${"A".repeat(43)}`,
+    "legacy",
+  ]);
   expect(JSON.parse(window.localStorage.getItem(SEARCH_HISTORY_STORAGE_KEY) ?? "[]")).toEqual(entries);
 });
 
 it("persists the job token for reopening the complete result", () => {
-  const entry = createSearchHistoryEntry(matchedResult(), { kind: "link", url: "https://tiktok.com/t/abc" }, "2026-10-12T12:00:00Z", "B".repeat(43));
-  if (!entry) { throw new Error("Expected a usable match"); }
+  const entry = createSearchHistoryEntry(
+    matchedResult(),
+    { kind: "link", url: "https://tiktok.com/t/abc" },
+    "2026-10-12T12:00:00Z",
+    "B".repeat(43),
+  );
+  if (!entry) {
+    throw new Error("Expected a usable match");
+  }
   addSearchHistoryEntry(entry);
   expect(readSearchHistory()[0].searchToken).toBe("B".repeat(43));
   expect(createSearchHistoryEntry(matchedResult(), entry.source, entry.searchedAt, "invalid")).toBeNull();
 });
 
 it("validates persisted tokens and recovers only absent tokens from valid legacy upload identities", () => {
-  const entry = createSearchHistoryEntry(matchedResult(), { kind: "upload", filename: "moment.mp4" }, "2026-10-12T12:00:00Z", "A".repeat(43));
-  if (!entry) { throw new Error("Expected a usable match"); }
+  const entry = createSearchHistoryEntry(
+    matchedResult(),
+    { kind: "upload", filename: "moment.mp4" },
+    "2026-10-12T12:00:00Z",
+    "A".repeat(43),
+  );
+  if (!entry) {
+    throw new Error("Expected a usable match");
+  }
   const { searchToken, ...legacy } = entry;
-  window.localStorage.setItem(SEARCH_HISTORY_STORAGE_KEY, JSON.stringify([
-    entry,
-    legacy,
-    { ...legacy, id: "upload::invalid" },
-    { ...legacy, source: { kind: "link", url: "https://tiktok.com/t/abc" } },
-    { ...entry, searchToken: "invalid" },
-    { ...entry, searchToken: null },
-    { ...entry, searchToken: 42 },
-  ]));
-  expect(readSearchHistory().map((saved) => saved.searchToken)).toEqual([searchToken, searchToken, null, null, null, null, null]);
+  window.localStorage.setItem(
+    SEARCH_HISTORY_STORAGE_KEY,
+    JSON.stringify([
+      entry,
+      legacy,
+      { ...legacy, id: "upload::invalid" },
+      { ...legacy, source: { kind: "link", url: "https://tiktok.com/t/abc" } },
+      { ...entry, searchToken: "invalid" },
+      { ...entry, searchToken: null },
+      { ...entry, searchToken: 42 },
+    ]),
+  );
+  expect(readSearchHistory().map((saved) => saved.searchToken)).toEqual([
+    searchToken,
+    searchToken,
+    null,
+    null,
+    null,
+    null,
+    null,
+  ]);
 });

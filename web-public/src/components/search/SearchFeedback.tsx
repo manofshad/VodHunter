@@ -43,12 +43,20 @@ export function SearchFeedback({
       {submitting ? (
         <div className="mx-auto max-w-4xl rounded-xl border border-gray-700 bg-gray-900 p-6 text-center shadow-lg">
           <LoaderCircle className="mx-auto size-7 animate-spin text-[#fb2844]" />
-          <p className="mt-3 text-base font-semibold text-white">{activeSearchStage === "uploading" ? "Uploading your clip..." : "Searching Twitch VODs..."}</p>
+          <p className="mt-3 text-base font-semibold text-white">
+            {activeSearchStage === "uploading" ? "Uploading your clip..." : "Searching Twitch VODs..."}
+          </p>
           <p className="mt-2 text-sm text-gray-400">{getStageMessage(activeSearchStage)}</p>
         </div>
       ) : null}
 
-      {!submitting && result?.found ? <SearchResultCard result={result} submittedSource={submittedSource} completedSearchFeedback={completedSearchFeedback} /> : null}
+      {!submitting && result?.found ? (
+        <SearchResultCard
+          result={result}
+          submittedSource={submittedSource}
+          completedSearchFeedback={completedSearchFeedback}
+        />
+      ) : null}
 
       {!submitting && result && !result.found ? (
         <div className="mx-auto max-w-4xl rounded-xl border border-gray-700 bg-gray-900 p-6 text-center shadow-lg">

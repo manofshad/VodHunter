@@ -6,12 +6,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.apps.public import create_public_app
+from storage.database import PostgresDatabase
 from storage.errors import (
     InvalidVideoStateTransitionError,
     VideoNotFoundError,
     VideoOwnerMismatchError,
 )
-from storage.database import PostgresDatabase
 from storage.video_repository import VideoRepository
 
 
@@ -52,7 +52,7 @@ def _build_client(
 
 def test_delete_index_returns_deleted_for_searchable_video() -> None:
     store = StubInternalVideoStore()
-    app, client = _build_client(store)
+    _app, client = _build_client(store)
 
     with client:
         response = client.post(
@@ -69,7 +69,7 @@ def test_delete_index_returns_deleted_for_searchable_video() -> None:
 
 def test_request_reindex_returns_reindex_requested_for_deleted_video() -> None:
     store = StubInternalVideoStore()
-    app, client = _build_client(store)
+    _app, client = _build_client(store)
 
     with client:
         response = client.post(
@@ -89,7 +89,7 @@ def test_internal_videos_rejects_bad_or_missing_api_key(
     header_value: str | None,
 ) -> None:
     store = StubInternalVideoStore()
-    app, client = _build_client(store)
+    _app, client = _build_client(store)
     headers = {"X-Internal-Api-Key": header_value} if header_value is not None else {}
 
     with client:
@@ -113,7 +113,7 @@ def test_internal_videos_rejects_bad_or_missing_api_key(
 def test_internal_videos_rejects_creator_mismatch() -> None:
     store = StubInternalVideoStore()
     store.delete_error = VideoOwnerMismatchError()
-    app, client = _build_client(store)
+    _app, client = _build_client(store)
 
     with client:
         response = client.post(
@@ -135,7 +135,7 @@ def test_internal_videos_rejects_creator_mismatch() -> None:
 def test_internal_videos_returns_not_found_for_missing_video() -> None:
     store = StubInternalVideoStore()
     store.delete_error = VideoNotFoundError()
-    app, client = _build_client(store)
+    _app, client = _build_client(store)
 
     with client:
         response = client.post(
@@ -153,12 +153,15 @@ def test_internal_videos_returns_not_found_for_missing_video() -> None:
     }
 
 
-@pytest.mark.parametrize(("path", "error"), [
-    ("/internal/videos/11/delete-index", InvalidVideoStateTransitionError("indexing")),
-    ("/internal/videos/11/delete-index", InvalidVideoStateTransitionError("reindex_requested")),
-    ("/internal/videos/11/request-reindex", InvalidVideoStateTransitionError("searchable")),
-    ("/internal/videos/11/request-reindex", InvalidVideoStateTransitionError("indexing")),
-])
+@pytest.mark.parametrize(
+    ("path", "error"),
+    [
+        ("/internal/videos/11/delete-index", InvalidVideoStateTransitionError("indexing")),
+        ("/internal/videos/11/delete-index", InvalidVideoStateTransitionError("reindex_requested")),
+        ("/internal/videos/11/request-reindex", InvalidVideoStateTransitionError("searchable")),
+        ("/internal/videos/11/request-reindex", InvalidVideoStateTransitionError("indexing")),
+    ],
+)
 def test_internal_videos_rejects_invalid_state_transitions(
     path: str,
     error: InvalidVideoStateTransitionError,
@@ -168,7 +171,7 @@ def test_internal_videos_rejects_invalid_state_transitions(
         store.delete_error = error
     else:
         store.reindex_error = error
-    app, client = _build_client(store)
+    _app, client = _build_client(store)
 
     with client:
         response = client.post(

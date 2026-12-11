@@ -8,16 +8,15 @@ emits one JSON event for each terminal search state.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 import json
 import logging
 import math
 import sys
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from typing import Any
 
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
-
 
 _SEARCH_OUTCOMES = ("match", "no_match", "error")
 _TOTAL_BUCKETS = (0.25, 0.5, 1, 2, 5, 10, 20, 30, 60, 120, 180, 300)
@@ -117,9 +116,7 @@ def observe_terminal_search(
     normalized_outcome = outcome if outcome in _SEARCH_OUTCOMES else "error"
     SEARCHES_TOTAL.labels(outcome=normalized_outcome).inc()
     if total_duration_ms is not None:
-        SEARCH_DURATION_SECONDS.labels(outcome=normalized_outcome).observe(
-            max(float(total_duration_ms), 0.0) / 1000.0
-        )
+        SEARCH_DURATION_SECONDS.labels(outcome=normalized_outcome).observe(max(float(total_duration_ms), 0.0) / 1000.0)
 
     normalized_stages: dict[str, int] = {}
     for stage, duration_ms in (stage_durations_ms or {}).items():
@@ -127,15 +124,15 @@ def observe_terminal_search(
             continue
         normalized_duration_ms = max(int(duration_ms), 0)
         normalized_stages[str(stage)] = normalized_duration_ms
-        SEARCH_STAGE_DURATION_SECONDS.labels(
-            stage=str(stage), outcome=normalized_outcome
-        ).observe(normalized_duration_ms / 1000.0)
+        SEARCH_STAGE_DURATION_SECONDS.labels(stage=str(stage), outcome=normalized_outcome).observe(
+            normalized_duration_ms / 1000.0
+        )
 
     if error_code:
         SEARCH_FAILURES_TOTAL.labels(error_code=str(error_code)).inc()
 
     event: dict[str, Any] = {
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
         "level": "error" if normalized_outcome == "error" else "info",
         "logger": "vodhunter.search_event",
         "message": "Public search reached a terminal state",
@@ -154,17 +151,11 @@ def observe_terminal_search(
         "stages_ms": normalized_stages,
         "result": _result_payload(result),
         "diagnostics": dict(diagnostics or {}),
-        "result_link": (
-            getattr(result, "video_url_at_timestamp", None) if result is not None else None
-        ),
-        "result_timestamp_seconds": (
-            getattr(result, "timestamp_seconds", None) if result is not None else None
-        ),
+        "result_link": (getattr(result, "video_url_at_timestamp", None) if result is not None else None),
+        "result_timestamp_seconds": (getattr(result, "timestamp_seconds", None) if result is not None else None),
         "score": _safe_float(getattr(result, "score", None)) if result is not None else None,
     }
     if error_code:
         event["error"] = {"code": str(error_code), "http_status": http_status}
 
-    _SEARCH_EVENT_LOGGER.info(
-        json.dumps(event, separators=(",", ":"), sort_keys=True, ensure_ascii=False)
-    )
+    _SEARCH_EVENT_LOGGER.info(json.dumps(event, separators=(",", ":"), sort_keys=True, ensure_ascii=False))

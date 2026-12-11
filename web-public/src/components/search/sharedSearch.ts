@@ -1,7 +1,4 @@
-export type SharedSearchLocation =
-  | { kind: "none" }
-  | { kind: "invalid" }
-  | { kind: "search"; searchToken: string };
+export type SharedSearchLocation = { kind: "none" } | { kind: "invalid" } | { kind: "search"; searchToken: string };
 
 export function isSearchToken(value: unknown): value is string {
   return typeof value === "string" && value.length === 43 && /^[A-Za-z0-9_-]{43}$/.test(value);

@@ -62,8 +62,10 @@ export function ShortcutDialog({ open, returnFocusRef, onClose }: ShortcutDialog
         }
         const bounds = event.currentTarget.getBoundingClientRect();
         if (
-          event.clientX < bounds.left || event.clientX > bounds.right ||
-          event.clientY < bounds.top || event.clientY > bounds.bottom
+          event.clientX < bounds.left ||
+          event.clientX > bounds.right ||
+          event.clientY < bounds.top ||
+          event.clientY > bounds.bottom
         ) {
           onClose();
         }
@@ -72,7 +74,9 @@ export function ShortcutDialog({ open, returnFocusRef, onClose }: ShortcutDialog
     >
       <div className="p-5 sm:p-6">
         <div className="flex items-start justify-between gap-3">
-          <h2 id="vodhunter-shortcut-title" className="flex min-h-11 items-center text-xl font-bold sm:text-2xl">Search from TikTok</h2>
+          <h2 id="vodhunter-shortcut-title" className="flex min-h-11 items-center text-xl font-bold sm:text-2xl">
+            Search from TikTok
+          </h2>
           <button
             ref={closeButtonRef}
             type="button"
@@ -98,12 +102,26 @@ export function ShortcutDialog({ open, returnFocusRef, onClose }: ShortcutDialog
         </a>
         <ol role="list" className="mt-5 list-none space-y-4 text-sm leading-6 text-gray-300 sm:text-base">
           <li className="flex items-start gap-3">
-            <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-gray-800 font-semibold text-gray-200">1</span>
-            <p className="min-w-0 flex-1 pt-1">Open the file. Tap <strong className="font-semibold text-white">Add Shortcut</strong>.</p>
+            <span
+              aria-hidden="true"
+              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-gray-800 font-semibold text-gray-200"
+            >
+              1
+            </span>
+            <p className="min-w-0 flex-1 pt-1">
+              Open the file. Tap <strong className="font-semibold text-white">Add Shortcut</strong>.
+            </p>
           </li>
           <li className="flex items-start gap-3">
-            <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-gray-800 font-semibold text-gray-200">2</span>
-            <p className="min-w-0 flex-1 pt-1">TikTok → Share → More → <strong className="font-semibold text-white">Search with VodHunter</strong></p>
+            <span
+              aria-hidden="true"
+              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-gray-800 font-semibold text-gray-200"
+            >
+              2
+            </span>
+            <p className="min-w-0 flex-1 pt-1">
+              TikTok → Share → More → <strong className="font-semibold text-white">Search with VodHunter</strong>
+            </p>
           </li>
         </ol>
       </div>

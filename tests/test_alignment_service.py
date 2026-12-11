@@ -1,4 +1,3 @@
-import numpy as np
 import pytest
 
 from search.alignment_service import (
@@ -24,9 +23,7 @@ def _candidate(
         query_index=query_index,
         query_time=query_time,
         fingerprint_id=(
-            fingerprint_id
-            if fingerprint_id is not None
-            else video_id * 100_000 + round((query_time + offset) * 2)
+            fingerprint_id if fingerprint_id is not None else video_id * 100_000 + round((query_time + offset) * 2)
         ),
         video_id=video_id,
         vod_time=query_time + offset,
@@ -134,15 +131,21 @@ def test_nearby_tracks_never_merge_across_videos() -> None:
 
 
 def test_support_duration_density_and_gap_thresholds_reject_weak_tracks() -> None:
-    assert build_alignment_segments(
-        _track(0.0, 5, 100.0),
-        AlignmentConfig(min_support=6, min_segment_duration_seconds=1.0),
-    ) == []
+    assert (
+        build_alignment_segments(
+            _track(0.0, 5, 100.0),
+            AlignmentConfig(min_support=6, min_segment_duration_seconds=1.0),
+        )
+        == []
+    )
 
-    assert build_alignment_segments(
-        _track(0.0, 6, 100.0),
-        AlignmentConfig(min_support=4, min_segment_duration_seconds=4.0),
-    ) == []
+    assert (
+        build_alignment_segments(
+            _track(0.0, 6, 100.0),
+            AlignmentConfig(min_support=4, min_segment_duration_seconds=4.0),
+        )
+        == []
+    )
 
     sparse = [
         _candidate(0.0, 100.0),
@@ -150,15 +153,18 @@ def test_support_duration_density_and_gap_thresholds_reject_weak_tracks() -> Non
         _candidate(4.0, 100.0),
         _candidate(4.5, 100.0),
     ]
-    assert build_alignment_segments(
-        sparse,
-        AlignmentConfig(
-            min_support=4,
-            min_segment_duration_seconds=1.0,
-            min_density=0.5,
-            max_unmatched_gap_seconds=10.0,
-        ),
-    ) == []
+    assert (
+        build_alignment_segments(
+            sparse,
+            AlignmentConfig(
+                min_support=4,
+                min_segment_duration_seconds=1.0,
+                min_density=0.5,
+                max_unmatched_gap_seconds=10.0,
+            ),
+        )
+        == []
+    )
 
     gapped = [
         _candidate(0.0, 100.0),
@@ -166,14 +172,17 @@ def test_support_duration_density_and_gap_thresholds_reject_weak_tracks() -> Non
         _candidate(2.0, 100.0),
         _candidate(2.5, 100.0),
     ]
-    assert build_alignment_segments(
-        gapped,
-        AlignmentConfig(
-            min_support=4,
-            min_segment_duration_seconds=1.0,
-            max_unmatched_gap_seconds=0.5,
-        ),
-    ) == []
+    assert (
+        build_alignment_segments(
+            gapped,
+            AlignmentConfig(
+                min_support=4,
+                min_segment_duration_seconds=1.0,
+                max_unmatched_gap_seconds=0.5,
+            ),
+        )
+        == []
+    )
 
 
 def _jump_cut_edit(offset_steps: list[float], *, video_ids: list[int] | None = None):
@@ -245,9 +254,7 @@ def test_heavy_isolated_excerpt_does_not_hide_a_qualifying_chain() -> None:
     )
     isolated = _track(6.0, 6, 5000.0, similarity=0.99)
 
-    result = AlignmentService().align_candidates(
-        chain + isolated, query_duration_seconds=9.0
-    )
+    result = AlignmentService().align_candidates(chain + isolated, query_duration_seconds=9.0)
 
     assert result.found
     assert [segment.vod_start for segment in result.segments] == [100.0, 107.0, 113.5]
@@ -262,9 +269,7 @@ def test_heavier_chain_with_too_few_fingerprints_does_not_hide_a_qualifying_chai
     # Chains into the last excerpt with more weight but only nine fingerprints.
     distractor = _track(3.5, 6, 21.5, similarity=0.99)
 
-    result = AlignmentService().align_candidates(
-        valid + distractor, query_duration_seconds=8.0
-    )
+    result = AlignmentService().align_candidates(valid + distractor, query_duration_seconds=8.0)
 
     assert result.found
     assert [segment.vod_start for segment in result.segments] == [100.0, 110.0, 115.0]
@@ -278,9 +283,7 @@ def test_stronger_overlapping_excerpt_elsewhere_in_the_vod_does_not_hide_the_cha
     )
     distractor = _track(0.0, 4, 5000.0, similarity=0.99)
 
-    result = AlignmentService().align_candidates(
-        valid + distractor, query_duration_seconds=8.0
-    )
+    result = AlignmentService().align_candidates(valid + distractor, query_duration_seconds=8.0)
 
     assert result.found
     assert [segment.vod_start for segment in result.segments] == [100.0, 110.0, 115.0]

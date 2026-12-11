@@ -1,16 +1,15 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
 import argparse
 import logging
 import os
-from pathlib import Path
 import sys
 import time
-from typing import Callable
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from dotenv import load_dotenv
-
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 if str(ROOT_DIR) not in sys.path:
@@ -19,7 +18,6 @@ if str(ROOT_DIR) not in sys.path:
 load_dotenv(ROOT_DIR / ".env")
 
 from services.vod_retention import VodRetentionResult, purge_expired_vods
-
 
 logger = logging.getLogger("vodhunter.retention")
 DAILY_RUN_HOUR_UTC = 3
@@ -45,15 +43,9 @@ def run_once(
     retention_days: int | None = None,
     purge: Callable[..., VodRetentionResult] = purge_expired_vods,
 ) -> VodRetentionResult:
-    resolved_database_url = (
-        database_url
-        if database_url is not None
-        else os.getenv("DATABASE_URL", "").strip()
-    )
+    resolved_database_url = database_url if database_url is not None else os.getenv("DATABASE_URL", "").strip()
     resolved_retention_days = (
-        retention_days
-        if retention_days is not None
-        else int(os.getenv("VOD_RETENTION_DAYS", "30"))
+        retention_days if retention_days is not None else int(os.getenv("VOD_RETENTION_DAYS", "30"))
     )
 
     result = purge(
@@ -75,7 +67,7 @@ def seconds_until_next_daily_run(
     run_hour_utc: int = DAILY_RUN_HOUR_UTC,
     run_minute_utc: int = DAILY_RUN_MINUTE_UTC,
 ) -> float:
-    current = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    current = (now or datetime.now(UTC)).astimezone(UTC)
     next_run = current.replace(
         hour=int(run_hour_utc),
         minute=int(run_minute_utc),
@@ -139,7 +131,7 @@ def run_forever(
     now: Callable[[], datetime] | None = None,
     should_stop: Callable[[], bool] | None = None,
 ) -> None:
-    clock = now or (lambda: datetime.now(timezone.utc))
+    clock = now or (lambda: datetime.now(UTC))
     stop_requested = should_stop or (lambda: False)
 
     while not stop_requested():

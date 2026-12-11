@@ -1,14 +1,16 @@
+import contextlib
 import os
+import re
 import shutil
 import subprocess
 import time
+import urllib.parse
+import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from math import ceil, floor
-import re
-from typing import Any, Callable, Optional
-import urllib.parse
-import urllib.request
+from typing import Any
 
 from pipeline.nmfp_inference import NMFP_HOP_SECONDS, NMFP_SAMPLE_RATE
 from services.twitch_monitor import TwitchMonitor
@@ -64,7 +66,7 @@ def _absolutize_hls_tag_uri(tag: str, playlist_url: str) -> str:
     if match is None:
         return tag
     absolute = urllib.parse.urljoin(playlist_url, match.group(1))
-    return f'{tag[:match.start(1)]}{absolute}{tag[match.end(1):]}'
+    return f"{tag[: match.start(1)]}{absolute}{tag[match.end(1) :]}"
 
 
 def parse_hls_media_playlist(manifest: str, playlist_url: str) -> HLSMediaPlaylist:
@@ -123,7 +125,7 @@ def parse_hls_media_playlist(manifest: str, playlist_url: str) -> HLSMediaPlayli
     if not segments:
         raise RuntimeError("Resolved Twitch media URL did not contain HLS segments")
     if target_duration <= 0:
-        target_duration = int(ceil(max(segment.duration_seconds for segment in segments)))
+        target_duration = ceil(max(segment.duration_seconds for segment in segments))
 
     return HLSMediaPlaylist(
         url=playlist_url,
@@ -148,9 +150,7 @@ def select_hls_chunk(
         if segment.end_seconds > requested_start and segment.start_seconds < requested_end
     ]
     if not selected:
-        raise RuntimeError(
-            f"HLS playlist has no media for {requested_start:.3f}-{requested_end:.3f} seconds"
-        )
+        raise RuntimeError(f"HLS playlist has no media for {requested_start:.3f}-{requested_end:.3f} seconds")
 
     lines = [
         "#EXTM3U",
@@ -230,16 +230,16 @@ class HistoricalArchiveVODSource(AudioSource):
         self._vod_platform_id = str(self.vod_metadata.get("id", "")).strip()
         self.current_vod_url = str(self.vod_metadata.get("url", "")).strip()
         self._vod_title = str(self.vod_metadata.get("title") or f"Stream by {self.streamer}")
-        self._vod_thumbnail_url = str(self.vod_metadata["thumbnail_url"]) if self.vod_metadata.get("thumbnail_url") else None
+        self._vod_thumbnail_url = (
+            str(self.vod_metadata["thumbnail_url"]) if self.vod_metadata.get("thumbnail_url") else None
+        )
         self._duration_seconds = int(self.vod_metadata.get("duration_seconds") or 0)
 
         raw_created_at = str(self.vod_metadata.get("created_at") or "").strip()
         self._streamed_at: datetime | None = None
         if raw_created_at:
-            try:
+            with contextlib.suppress(ValueError):
                 self._streamed_at = datetime.fromisoformat(raw_created_at.replace("Z", "+00:00"))
-            except ValueError:
-                pass
 
     def start(self) -> None:
         if not self.streamer:
@@ -284,11 +284,7 @@ class HistoricalArchiveVODSource(AudioSource):
             )
         else:
             self.video_id = existing_video.id
-            existing_status = (
-                existing_video.status.value
-                if existing_video.status is not None
-                else None
-            )
+            existing_status = existing_video.status.value if existing_video.status is not None else None
             if existing_status == VideoStatus.REINDEX_REQUESTED.value:
                 self.ingest_states.delete(self._vod_platform_id)
             self.videos.update_video_metadata(
@@ -309,7 +305,7 @@ class HistoricalArchiveVODSource(AudioSource):
             )
         self._save_ingest_state()
 
-    def next_chunk(self) -> Optional[AudioChunk]:
+    def next_chunk(self) -> AudioChunk | None:
         if self._finished:
             return None
         if not self._started:
@@ -371,8 +367,8 @@ class HistoricalArchiveVODSource(AudioSource):
         return self._finished
 
     def _extract_chunk(self, start_seconds: float, duration_seconds: float) -> str:
-        start_milliseconds = int(round(float(start_seconds) * 1000.0))
-        duration_milliseconds = int(round(float(duration_seconds) * 1000.0))
+        start_milliseconds = round(float(start_seconds) * 1000.0)
+        duration_milliseconds = round(float(duration_seconds) * 1000.0)
         output_path = os.path.join(
             self.temp_dir,
             f"vod_{self._vod_platform_id}_{start_milliseconds:012d}_{duration_milliseconds:08d}.wav",
@@ -451,9 +447,7 @@ class HistoricalArchiveVODSource(AudioSource):
                 timeout=self.metadata_timeout_seconds,
             )
         except subprocess.TimeoutExpired as exc:
-            raise RuntimeError(
-                f"yt-dlp timed out after {self.metadata_timeout_seconds:.1f}s"
-            ) from exc
+            raise RuntimeError(f"yt-dlp timed out after {self.metadata_timeout_seconds:.1f}s") from exc
         if result.returncode != 0:
             raise RuntimeError(f"yt-dlp failed: {result.stderr.strip()}")
 
@@ -512,9 +506,7 @@ class HistoricalArchiveVODSource(AudioSource):
                 timeout=self.metadata_timeout_seconds,
             )
         except subprocess.TimeoutExpired as exc:
-            raise RuntimeError(
-                f"ffprobe timed out after {self.metadata_timeout_seconds:.1f}s"
-            ) from exc
+            raise RuntimeError(f"ffprobe timed out after {self.metadata_timeout_seconds:.1f}s") from exc
         if result.returncode != 0:
             message = result.stderr.strip() or "ffprobe failed"
             raise RuntimeError(f"Failed to validate extracted chunk: {message}")
@@ -528,8 +520,7 @@ class HistoricalArchiveVODSource(AudioSource):
         minimum_duration = max(1.0, float(duration_seconds) - allowed_shortfall)
         if actual_duration < minimum_duration:
             raise RuntimeError(
-                f"Extracted chunk is too short: expected at least {minimum_duration:.3f}s, "
-                f"got {actual_duration:.3f}s"
+                f"Extracted chunk is too short: expected at least {minimum_duration:.3f}s, got {actual_duration:.3f}s"
             )
 
     def _invalidate_media_playlist(self) -> None:
@@ -539,10 +530,8 @@ class HistoricalArchiveVODSource(AudioSource):
 
     @staticmethod
     def _remove_file(path: str) -> None:
-        try:
+        with contextlib.suppress(FileNotFoundError):
             os.remove(path)
-        except FileNotFoundError:
-            pass
 
     def _commit_pending_progress(self) -> None:
         if self._pending_commit_end_seconds is None:
@@ -573,7 +562,8 @@ class HistoricalArchiveVODSource(AudioSource):
             user_id = self.twitch_monitor.get_user_id(self.streamer)
             self.creator_metadata["id"] = user_id
         vod = self.twitch_monitor.get_archive_vod_by_id(
-            self._vod_platform_id, expected_user_id=user_id,
+            self._vod_platform_id,
+            expected_user_id=user_id,
         )
         if vod is None:
             raise RuntimeError(f"Twitch archive metadata is missing: {self._vod_platform_id}")

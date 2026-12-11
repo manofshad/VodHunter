@@ -42,9 +42,7 @@ class EmbeddingPartitionRepository:
                 )
                 parent_row = cur.fetchone()
                 if parent_row is None or str(parent_row[0]) != "p":
-                    raise RuntimeError(
-                        "fingerprint_embeddings is not LIST-partitioned; run Alembic migrations"
-                    )
+                    raise RuntimeError("fingerprint_embeddings is not LIST-partitioned; run Alembic migrations")
 
                 cur.execute(
                     """

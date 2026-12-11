@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta, timezone
 import re
+from datetime import UTC, date, datetime, time, timedelta
 
 from fastapi import HTTPException
 
 from search.models import SearchDateRange
-
 
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -28,14 +27,14 @@ def _parse_utc_day_start(value: str | None, *, field_name: str) -> datetime | No
     parsed = _parse_iso_date(value, field_name=field_name)
     if parsed is None:
         return None
-    return datetime.combine(parsed, time.min, tzinfo=timezone.utc)
+    return datetime.combine(parsed, time.min, tzinfo=UTC)
 
 
 def _parse_utc_exclusive_day_end(value: str | None, *, field_name: str) -> datetime | None:
     parsed = _parse_iso_date(value, field_name=field_name)
     if parsed is None:
         return None
-    return datetime.combine(parsed + timedelta(days=1), time.min, tzinfo=timezone.utc)
+    return datetime.combine(parsed + timedelta(days=1), time.min, tzinfo=UTC)
 
 
 def _parse_iso_date(value: str | None, *, field_name: str) -> date | None:

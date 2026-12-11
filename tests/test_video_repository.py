@@ -1,12 +1,12 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from storage.database import PostgresDatabase
 from storage.ingest_state_repository import IngestStateRepository
 from storage.records import SearchableStreamer, VideoRecord, VideoStatus, VodIngestStateRecord
 from storage.video_repository import VideoRepository
 
-class FakeCursor:
 
+class FakeCursor:
     def __init__(self):
         self.executed: list[tuple[str, tuple | None]] = []
         self._fetchall_results: list[list[tuple]] = []
@@ -31,8 +31,8 @@ class FakeCursor:
     def __exit__(self, exc_type, exc, tb):
         return None
 
-class FakeConnection:
 
+class FakeConnection:
     def __init__(self, cursor: FakeCursor):
         self._cursor = cursor
 
@@ -44,6 +44,7 @@ class FakeConnection:
 
     def __exit__(self, exc_type, exc, tb):
         return None
+
 
 def build_database(cursor: FakeCursor) -> PostgresDatabase:
     database = PostgresDatabase.__new__(PostgresDatabase)
@@ -60,28 +61,36 @@ def build_ingest_state_repository(cursor: FakeCursor) -> IngestStateRepository:
 
 
 class TestVideoRepository:
-
     def test_get_video_by_url_returns_named_record(self) -> None:
-        streamed_at = datetime(2026, 9, 9, 12, 0, tzinfo=timezone.utc)
+        streamed_at = datetime(2026, 9, 9, 12, 0, tzinfo=UTC)
         cursor = FakeCursor()
         cursor._fetchone_results = [
-            (17, 3, 'https://www.twitch.tv/videos/17', 'A VOD', 'https://cdn/thumb.jpg', 'searchable', True, streamed_at)
+            (
+                17,
+                3,
+                "https://www.twitch.tv/videos/17",
+                "A VOD",
+                "https://cdn/thumb.jpg",
+                "searchable",
+                True,
+                streamed_at,
+            )
         ]
         store = build_video_repository(cursor)
 
-        record = store.get_video_by_url('https://www.twitch.tv/videos/17')
+        record = store.get_video_by_url("https://www.twitch.tv/videos/17")
 
         assert record == VideoRecord(
             id=17,
             creator_id=3,
-            url='https://www.twitch.tv/videos/17',
-            title='A VOD',
-            thumbnail_url='https://cdn/thumb.jpg',
+            url="https://www.twitch.tv/videos/17",
+            title="A VOD",
+            thumbnail_url="https://cdn/thumb.jpg",
             status=VideoStatus.SEARCHABLE,
             processed=True,
             streamed_at=streamed_at,
         )
-        assert 'status, processed, streamed_at' in cursor.executed[0][0]
+        assert "status, processed, streamed_at" in cursor.executed[0][0]
 
     def test_get_video_with_creator_returns_enriched_named_record(self) -> None:
         cursor = FakeCursor()
@@ -89,14 +98,14 @@ class TestVideoRepository:
             (
                 17,
                 3,
-                'https://www.twitch.tv/videos/17',
-                'A VOD',
-                'https://cdn/thumb.jpg',
-                'searchable',
+                "https://www.twitch.tv/videos/17",
+                "A VOD",
+                "https://cdn/thumb.jpg",
+                "searchable",
                 True,
                 None,
-                'xqc',
-                'https://cdn/xqc.png',
+                "xqc",
+                "https://cdn/xqc.png",
             )
         ]
         store = build_video_repository(cursor)
@@ -105,22 +114,22 @@ class TestVideoRepository:
 
         assert record is not None
         assert record.id == 17
-        assert record.creator_name == 'xqc'
-        assert record.creator_profile_image_url == 'https://cdn/xqc.png'
+        assert record.creator_name == "xqc"
+        assert record.creator_profile_image_url == "https://cdn/xqc.png"
         assert record.status == VideoStatus.SEARCHABLE
 
     def test_get_vod_ingest_state_returns_named_record(self) -> None:
-        updated_at = datetime(2026, 9, 9, 12, 0, tzinfo=timezone.utc)
+        updated_at = datetime(2026, 9, 9, 12, 0, tzinfo=UTC)
         cursor = FakeCursor()
-        cursor._fetchone_results = [('vod-17', 17, 'xqc', 120, 180, updated_at)]
+        cursor._fetchone_results = [("vod-17", 17, "xqc", 120, 180, updated_at)]
         store = build_ingest_state_repository(cursor)
 
-        record = store.get('vod-17')
+        record = store.get("vod-17")
 
         assert record == VodIngestStateRecord(
-            vod_platform_id='vod-17',
+            vod_platform_id="vod-17",
             video_id=17,
-            streamer='xqc',
+            streamer="xqc",
             last_ingested_seconds=120,
             last_seen_duration_seconds=180,
             updated_at=updated_at,
@@ -130,46 +139,48 @@ class TestVideoRepository:
         cursor = FakeCursor()
         cursor._fetchone_results = [(7,)]
         store = build_video_repository(cursor)
-        creator_id = store.get_creator_id_by_name(' XqC ')
+        creator_id = store.get_creator_id_by_name(" XqC ")
         assert creator_id == 7
-        assert 'WHERE LOWER(name) = %s' in cursor.executed[0][0]
-        assert cursor.executed[0][1] == ('xqc',)
+        assert "WHERE LOWER(name) = %s" in cursor.executed[0][0]
+        assert cursor.executed[0][1] == ("xqc",)
 
     def test_get_creator_id_by_name_returns_none_when_missing(self) -> None:
         cursor = FakeCursor()
         store = build_video_repository(cursor)
-        creator_id = store.get_creator_id_by_name('missing')
+        creator_id = store.get_creator_id_by_name("missing")
         assert creator_id is None
 
     def test_list_searchable_streamers_returns_names(self) -> None:
         cursor = FakeCursor()
-        cursor._fetchall_results = [[('Jason', 'https://cdn/jason.png'), ('ronaldo', None)]]
+        cursor._fetchall_results = [[("Jason", "https://cdn/jason.png"), ("ronaldo", None)]]
         store = build_video_repository(cursor)
         names = store.list_searchable_streamers()
         assert names == [
-            SearchableStreamer(name='Jason', profile_image_url='https://cdn/jason.png'),
-            SearchableStreamer(name='ronaldo', profile_image_url=None),
+            SearchableStreamer(name="Jason", profile_image_url="https://cdn/jason.png"),
+            SearchableStreamer(name="ronaldo", profile_image_url=None),
         ]
 
     def test_create_or_get_creator_upserts_profile_image_url(self) -> None:
         cursor = FakeCursor()
         cursor._fetchone_results = [(7,)]
         store = build_video_repository(cursor)
-        creator_id = store.create_or_get_creator('xqc', 'https://twitch.tv/xqc', profile_image_url='https://cdn/xqc.png')
+        creator_id = store.create_or_get_creator(
+            "xqc", "https://twitch.tv/xqc", profile_image_url="https://cdn/xqc.png"
+        )
         assert creator_id == 7
-        assert 'profile_image_url' in cursor.executed[0][0]
-        assert cursor.executed[0][1] == ('xqc', 'https://twitch.tv/xqc', 'https://cdn/xqc.png')
+        assert "profile_image_url" in cursor.executed[0][0]
+        assert cursor.executed[0][1] == ("xqc", "https://twitch.tv/xqc", "https://cdn/xqc.png")
 
     def test_update_video_metadata_updates_thumbnail_and_processed(self) -> None:
         cursor = FakeCursor()
         store = build_video_repository(cursor)
-        store.update_video_metadata(55, title='Updated title', thumbnail_url='https://cdn/thumb.jpg', processed=False)
+        store.update_video_metadata(55, title="Updated title", thumbnail_url="https://cdn/thumb.jpg", processed=False)
         query, params = cursor.executed[0]
-        assert 'title = %s' in query
-        assert 'thumbnail_url = %s' in query
-        assert 'processed = %s' in query
-        assert 'status = %s' in query
-        assert params == ['Updated title', 'https://cdn/thumb.jpg', False, 'indexing', 55]
+        assert "title = %s" in query
+        assert "thumbnail_url = %s" in query
+        assert "processed = %s" in query
+        assert "status = %s" in query
+        assert params == ["Updated title", "https://cdn/thumb.jpg", False, "indexing", 55]
 
     def test_update_video_status_keeps_deleted_vods_processed(self) -> None:
         cursor = FakeCursor()

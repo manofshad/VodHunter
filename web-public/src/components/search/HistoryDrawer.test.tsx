@@ -132,11 +132,18 @@ describe("HistoryDrawer", () => {
   });
 });
 
-
 it("opens an uploaded saved search without a copy-link action", () => {
   const onOpenEntry = vi.fn();
-  render(<HistoryDrawer open entries={[historyEntry({ source: { kind: "upload", filename: "downloaded-moment.mp4" } })]}
-    returnFocusRef={createRef<HTMLButtonElement>()} onClose={vi.fn()} onClear={vi.fn()} onOpenEntry={onOpenEntry} />);
+  render(
+    <HistoryDrawer
+      open
+      entries={[historyEntry({ source: { kind: "upload", filename: "downloaded-moment.mp4" } })]}
+      returnFocusRef={createRef<HTMLButtonElement>()}
+      onClose={vi.fn()}
+      onClear={vi.fn()}
+      onOpenEntry={onOpenEntry}
+    />,
+  );
   expect(screen.getByText("downloaded-moment.mp4")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Open search results for Late Night Stream" }));
   expect(onOpenEntry).toHaveBeenCalledOnce();
@@ -145,8 +152,16 @@ it("opens an uploaded saved search without a copy-link action", () => {
 });
 
 it("labels legacy searches as requiring another search", () => {
-  render(<HistoryDrawer open entries={[historyEntry({ searchToken: null })]}
-    returnFocusRef={createRef<HTMLButtonElement>()} onClose={vi.fn()} onClear={vi.fn()} onOpenEntry={vi.fn()} />);
+  render(
+    <HistoryDrawer
+      open
+      entries={[historyEntry({ searchToken: null })]}
+      returnFocusRef={createRef<HTMLButtonElement>()}
+      onClose={vi.fn()}
+      onClear={vi.fn()}
+      onOpenEntry={vi.fn()}
+    />,
+  );
   expect(screen.getByText("Search again to view results")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Search again for Late Night Stream" })).toBeTruthy();
 });

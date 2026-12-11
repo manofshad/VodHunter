@@ -1,24 +1,31 @@
-import json
+import contextlib
 import http.client
+import json
 import math
 import os
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from threading import Lock
-import time
-from typing import Any, Optional
+from typing import Any
 
 
 class TwitchRequestError(RuntimeError):
     """A request failure safe to include in worker diagnostics."""
 
     def __init__(
-        self, *, operation: str, hostname: str, error_class: str,
-        retryable: bool, retry_at: float | None = None, status: int | None = None,
+        self,
+        *,
+        operation: str,
+        hostname: str,
+        error_class: str,
+        retryable: bool,
+        retry_at: float | None = None,
+        status: int | None = None,
     ) -> None:
         self.operation = operation
         self.hostname = hostname
@@ -47,7 +54,7 @@ class TwitchMonitor:
         self.client_id = client_id
         self.client_secret = client_secret
         self.request_timeout = request_timeout
-        self._access_token: Optional[str] = None
+        self._access_token: str | None = None
         self._token_lock = Lock()
         self._user_profile_cache: dict[str, dict[str, Any]] = {}
         self._rate_limit_lock = Lock()
@@ -79,8 +86,10 @@ class TwitchMonitor:
         token = data.get("access_token")
         if not isinstance(token, str) or not token:
             raise TwitchRequestError(
-                operation="oauth_token", hostname="id.twitch.tv",
-                error_class="MissingAccessToken", retryable=True,
+                operation="oauth_token",
+                hostname="id.twitch.tv",
+                error_class="MissingAccessToken",
+                retryable=True,
             )
 
         self._access_token = token
@@ -135,8 +144,7 @@ class TwitchMonitor:
             if exc.status == 401:
                 fresh_token = self._refresh_rejected_token(token)
                 return _call(fresh_token)
-            else:
-                raise
+            raise
 
     def _request_json(self, req: urllib.request.Request, *, operation: str) -> dict[str, Any]:
         hostname = urllib.parse.urlparse(req.full_url).hostname or "unknown"
@@ -144,8 +152,12 @@ class TwitchMonitor:
             retry_at = self._rate_limits.get(hostname, 0.0)
         if retry_at > time.time():
             raise TwitchRequestError(
-                operation=operation, hostname=hostname, error_class="RateLimited",
-                retryable=True, retry_at=retry_at, status=429,
+                operation=operation,
+                hostname=hostname,
+                error_class="RateLimited",
+                retryable=True,
+                retry_at=retry_at,
+                status=429,
             )
         try:
             with urllib.request.urlopen(req, timeout=self.request_timeout) as resp:
@@ -156,20 +168,26 @@ class TwitchMonitor:
                 retry_at = self._rate_limit_deadline(exc.headers)
                 with self._rate_limit_lock:
                     self._rate_limits[hostname] = max(
-                        self._rate_limits.get(hostname, 0.0), retry_at,
+                        self._rate_limits.get(hostname, 0.0),
+                        retry_at,
                     )
                     retry_at = self._rate_limits[hostname]
             exc.close()
             raise TwitchRequestError(
-                operation=operation, hostname=hostname, error_class="HTTPError",
+                operation=operation,
+                hostname=hostname,
+                error_class="HTTPError",
                 retryable=exc.code in {408, 429} or 500 <= exc.code < 600,
-                retry_at=retry_at, status=exc.code,
+                retry_at=retry_at,
+                status=exc.code,
             ) from None
         except (urllib.error.URLError, OSError, http.client.HTTPException) as exc:
             reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
             raise TwitchRequestError(
-                operation=operation, hostname=hostname,
-                error_class=type(reason).__name__, retryable=True,
+                operation=operation,
+                hostname=hostname,
+                error_class=type(reason).__name__,
+                retryable=True,
             ) from None
         try:
             body = body.decode("utf-8")
@@ -181,8 +199,10 @@ class TwitchMonitor:
             return payload
         except ValueError:
             raise TwitchRequestError(
-                operation=operation, hostname=hostname,
-                error_class="InvalidResponse", retryable=True,
+                operation=operation,
+                hostname=hostname,
+                error_class="InvalidResponse",
+                retryable=True,
             ) from None
 
     @staticmethod
@@ -199,18 +219,18 @@ class TwitchMonitor:
                     deadlines.append(parsed + (now if name == "Retry-After" else 0.0))
             except ValueError:
                 if name == "Retry-After":
-                    try:
+                    with contextlib.suppress(TypeError, ValueError, OverflowError):
                         deadlines.append(parsedate_to_datetime(value).timestamp())
-                    except (TypeError, ValueError, OverflowError):
-                        pass
         return max(deadlines)
 
     def _helix_get(self, path: str, params: dict[str, Any]) -> dict[str, Any]:
         payload = self._helix_request(path=path, method="GET", params=params)
         if payload.get("error") or not isinstance(payload.get("data"), list):
             raise TwitchRequestError(
-                operation=f"helix_{path}", hostname="api.twitch.tv",
-                error_class="InvalidResponse", retryable=True,
+                operation=f"helix_{path}",
+                hostname="api.twitch.tv",
+                error_class="InvalidResponse",
+                retryable=True,
             )
         return payload
 
@@ -218,13 +238,13 @@ class TwitchMonitor:
     def parse_twitch_datetime(value: str) -> datetime:
         raw = (value or "").strip()
         if not raw:
-            return datetime.min.replace(tzinfo=timezone.utc)
+            return datetime.min.replace(tzinfo=UTC)
         try:
             parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
         except ValueError:
-            return datetime.min.replace(tzinfo=timezone.utc)
+            return datetime.min.replace(tzinfo=UTC)
         if parsed.tzinfo is None:
-            return parsed.replace(tzinfo=timezone.utc)
+            return parsed.replace(tzinfo=UTC)
         return parsed
 
     def is_live(self, streamer: str) -> bool:
@@ -236,9 +256,7 @@ class TwitchMonitor:
         return bool(data.get("data"))
 
     def get_live_streamers(self, streamers: list[str]) -> set[str]:
-        normalized = sorted(
-            {streamer.strip().lower() for streamer in streamers if streamer.strip()}
-        )
+        normalized = sorted({streamer.strip().lower() for streamer in streamers if streamer.strip()})
         if not normalized:
             return set()
         if len(normalized) > 100:
@@ -268,21 +286,26 @@ class TwitchMonitor:
         rows = data.get("data") or []
         if not rows:
             raise TwitchRequestError(
-                operation="helix_users", hostname="api.twitch.tv",
-                error_class="StreamerNotFound", retryable=False,
+                operation="helix_users",
+                hostname="api.twitch.tv",
+                error_class="StreamerNotFound",
+                retryable=False,
             )
 
         raw_user = rows[0]
         user_id = str(raw_user.get("id", "")).strip()
         if not user_id:
             raise TwitchRequestError(
-                operation="helix_users", hostname="api.twitch.tv",
-                error_class="MissingUserId", retryable=True,
+                operation="helix_users",
+                hostname="api.twitch.tv",
+                error_class="MissingUserId",
+                retryable=True,
             )
         normalized = {
             "id": user_id,
             "login": str(raw_user.get("login", streamer)).strip().lower(),
-            "display_name": str(raw_user.get("display_name", "")).strip() or str(raw_user.get("login", streamer)).strip(),
+            "display_name": str(raw_user.get("display_name", "")).strip()
+            or str(raw_user.get("login", streamer)).strip(),
             "profile_image_url": self.normalize_image_url(raw_user.get("profile_image_url")),
         }
         self._user_profile_cache[normalized["login"]] = normalized
@@ -317,9 +340,9 @@ class TwitchMonitor:
             raise ValueError("user_id is required")
 
         if created_after.tzinfo is None:
-            created_after = created_after.replace(tzinfo=timezone.utc)
+            created_after = created_after.replace(tzinfo=UTC)
         else:
-            created_after = created_after.astimezone(timezone.utc)
+            created_after = created_after.astimezone(UTC)
 
         vods: list[dict[str, Any]] = []
         cursor: str | None = None
@@ -358,9 +381,7 @@ class TwitchMonitor:
         )
         return vods
 
-    def get_archive_vod_by_id(
-        self, vod_platform_id: str, *, expected_user_id: str
-    ) -> dict[str, Any] | None:
+    def get_archive_vod_by_id(self, vod_platform_id: str, *, expected_user_id: str) -> dict[str, Any] | None:
         vod_id = vod_platform_id.strip()
         if not vod_id or not expected_user_id.strip():
             raise ValueError("vod_platform_id and expected_user_id are required")
@@ -459,9 +480,7 @@ class CachedMultiStreamerTwitchMonitor:
         cache_seconds: float = 15.0,
     ) -> None:
         self.monitor = monitor
-        self.streamers = sorted(
-            {streamer.strip().lower() for streamer in streamers if streamer.strip()}
-        )
+        self.streamers = sorted({streamer.strip().lower() for streamer in streamers if streamer.strip()})
         if not self.streamers:
             raise ValueError("at least one streamer is required")
         if len(self.streamers) > 100:
@@ -477,10 +496,7 @@ class CachedMultiStreamerTwitchMonitor:
             raise ValueError(f"streamer is not monitored: {normalized}")
         now = time.monotonic()
         with self._lock:
-            if (
-                self._refreshed_at is None
-                or now - self._refreshed_at >= self.cache_seconds
-            ):
+            if self._refreshed_at is None or now - self._refreshed_at >= self.cache_seconds:
                 self._live_streamers = self.monitor.get_live_streamers(self.streamers)
                 self._refreshed_at = time.monotonic()
             return normalized in self._live_streamers

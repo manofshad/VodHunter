@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
 import math
-from typing import Iterable
+from collections.abc import Iterable
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -13,6 +13,7 @@ from search.models import (
     SearchSegment,
     UnmatchedRange,
 )
+
 
 @dataclass(frozen=True)
 class AlignmentConfig:
@@ -81,9 +82,7 @@ def _candidate_runs(
         }
     )
     runs: list[list[FingerprintCandidate]] = []
-    maximum_step = (
-        config.fingerprint_hop_seconds + config.max_unmatched_gap_seconds + 1e-6
-    )
+    maximum_step = config.fingerprint_hop_seconds + config.max_unmatched_gap_seconds + 1e-6
 
     for video_id, center in buckets:
         best_by_query: dict[int, FingerprintCandidate] = {}
@@ -129,9 +128,7 @@ def _segment_from_run(
 
     median_offset = float(np.median([candidate.offset for candidate in run]))
     refined = [
-        candidate
-        for candidate in run
-        if abs(candidate.offset - median_offset) <= config.offset_tolerance_seconds
+        candidate for candidate in run if abs(candidate.offset - median_offset) <= config.offset_tolerance_seconds
     ]
     if len(refined) < config.min_support:
         return None
@@ -230,12 +227,9 @@ def _merge_segments(
         if (
             segment.video_id == previous.video_id
             and query_gap <= config.merge_query_gap_seconds
-            and abs(segment.offset_seconds - previous.offset_seconds)
-            <= config.merge_offset_tolerance_seconds
+            and abs(segment.offset_seconds - previous.offset_seconds) <= config.merge_offset_tolerance_seconds
         ):
-            total_support = (
-                previous.supporting_fingerprints + segment.supporting_fingerprints
-            )
+            total_support = previous.supporting_fingerprints + segment.supporting_fingerprints
             offset = (
                 previous.offset_seconds * previous.supporting_fingerprints
                 + segment.offset_seconds * segment.supporting_fingerprints
@@ -251,10 +245,7 @@ def _merge_segments(
                 total_support
                 / max(
                     1,
-                    round(
-                        (query_end - query_start)
-                        / config.fingerprint_hop_seconds
-                    ),
+                    round((query_end - query_start) / config.fingerprint_hop_seconds),
                 ),
             )
             merged[-1] = SearchSegment(
@@ -269,9 +260,7 @@ def _merge_segments(
                 mean_similarity=mean_similarity,
                 density=density,
                 supporting_fingerprints=total_support,
-                top_rank_fingerprints=(
-                    previous.top_rank_fingerprints + segment.top_rank_fingerprints
-                ),
+                top_rank_fingerprints=(previous.top_rank_fingerprints + segment.top_rank_fingerprints),
             )
         else:
             merged.append(segment)
@@ -309,10 +298,7 @@ def _chains_into(left: SearchSegment, right: SearchSegment, hop: float) -> bool:
     query_gap = right.query_start - left.query_end
     vod_gap = right.vod_start - left.vod_end
     # Chained excerpts never share clip windows, so no fingerprint counts twice.
-    return (
-        -1e-6 <= query_gap <= _JUMP_CUT_MAX_QUERY_GAP_SECONDS
-        and -hop <= vod_gap <= _JUMP_CUT_MAX_VOD_GAP_SECONDS
-    )
+    return -1e-6 <= query_gap <= _JUMP_CUT_MAX_QUERY_GAP_SECONDS and -hop <= vod_gap <= _JUMP_CUT_MAX_VOD_GAP_SECONDS
 
 
 def build_jump_cut_segments(
@@ -376,15 +362,11 @@ def _best_qualifying_chain(
         value = right.supporting_fingerprints * right.mean_similarity
         support = right.supporting_fingerprints
         coverage = round(right.duration_seconds / hop)
-        current = {
-            (1, min(support, qualified[1]), min(coverage, qualified[2])): (value, -1, None)
-        }
+        current = {(1, min(support, qualified[1]), min(coverage, qualified[2])): (value, -1, None)}
         for left_index in range(right_index):
             if not _chains_into(excerpts[left_index], right, hop):
                 continue
-            for (count, left_support, left_coverage), (weight, _, _) in states[
-                left_index
-            ].items():
+            for (count, left_support, left_coverage), (weight, _, _) in states[left_index].items():
                 key = (
                     2,
                     min(left_support + support, qualified[1]),
@@ -475,8 +457,7 @@ class AlignmentService:
             return AlignmentResult(
                 found=False,
                 reason=(
-                    "No candidate track met the configured support, duration, and "
-                    "density thresholds and minimum score"
+                    "No candidate track met the configured support, duration, and density thresholds and minimum score"
                     if candidate_list
                     else "No fingerprint candidates"
                 ),
@@ -488,7 +469,7 @@ class AlignmentService:
         return AlignmentResult(
             found=True,
             video_id=primary.video_id,
-            timestamp_seconds=int(round(primary.vod_start)),
+            timestamp_seconds=round(primary.vod_start),
             score=primary.score,
             ranking_score=primary.ranking_score,
             reason=(

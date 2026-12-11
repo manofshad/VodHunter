@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any
 
 from backend.db_url import normalize_database_url
-
 
 RETENTION_CANDIDATE_SQL = """
 SELECT v.id, v.creator_id

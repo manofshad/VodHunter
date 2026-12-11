@@ -25,18 +25,21 @@ it.each([
   { dev: true, apiBase: "", expectedBase: `http://${window.location.hostname}:8001/api` },
   { dev: false, apiBase: "  https://api.example.com/api  ", expectedBase: "https://api.example.com/api" },
   { dev: true, apiBase: "https://api.example.com/api", expectedBase: "https://api.example.com/api" },
-])("requests streamers from $expectedBase when DEV=$dev and VITE_API_BASE='$apiBase'", async ({ dev, apiBase, expectedBase }) => {
-  vi.stubEnv("DEV", dev);
-  vi.stubEnv("VITE_API_BASE", apiBase);
-  vi.resetModules();
-  const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify([])));
-  vi.stubGlobal("fetch", fetchMock);
-  const { listSearchableStreamers } = await import("./client");
+])(
+  "requests streamers from $expectedBase when DEV=$dev and VITE_API_BASE='$apiBase'",
+  async ({ dev, apiBase, expectedBase }) => {
+    vi.stubEnv("DEV", dev);
+    vi.stubEnv("VITE_API_BASE", apiBase);
+    vi.resetModules();
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify([])));
+    vi.stubGlobal("fetch", fetchMock);
+    const { listSearchableStreamers } = await import("./client");
 
-  await listSearchableStreamers();
+    await listSearchableStreamers();
 
-  expect(fetchMock).toHaveBeenCalledWith(`${expectedBase}/search/streamers`);
-});
+    expect(fetchMock).toHaveBeenCalledWith(`${expectedBase}/search/streamers`);
+  },
+);
 
 it("sends the search capability in authorization without leaking it into the request URL", async () => {
   const searchToken = "A".repeat(43);
@@ -55,14 +58,21 @@ it("sends the search capability in authorization without leaking it into the req
   expect(options.cache).toBe("no-store");
 });
 
-
 it.each(["link", "upload"] as const)("submits exactly one %s clip source with shared search options", async (kind) => {
-  const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ search_token: "A".repeat(43), status: "queued", stage: "validating" })));
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValue(
+      new Response(JSON.stringify({ search_token: "A".repeat(43), status: "queued", stage: "validating" })),
+    );
   vi.stubGlobal("fetch", fetchMock);
   const { createSearchJob } = await import("./client");
   const options = { streamer: "jason", streamedFrom: "2026-10-01", streamedTo: "2026-10-12" };
   const file = new File(["clip bytes"], "moment.mkv", { type: "video/x-matroska" });
-  await createSearchJob(kind === "link" ? { ...options, kind, url: "https://www.youtube.com/shorts/BaW_jenozKc" } : { ...options, kind, file });
+  await createSearchJob(
+    kind === "link"
+      ? { ...options, kind, url: "https://www.youtube.com/shorts/BaW_jenozKc" }
+      : { ...options, kind, file },
+  );
   const [url, request] = fetchMock.mock.calls[0];
   expect(url).toContain("/api/search/clip");
   expect(request.method).toBe("POST");
@@ -72,7 +82,9 @@ it.each(["link", "upload"] as const)("submits exactly one %s clip source with sh
   expect(form.get("streamer")).toBe("jason");
   expect(form.get("streamed_from")).toBe("2026-10-01");
   expect(form.get("streamed_to")).toBe("2026-10-12");
-  expect([...form.keys()].sort()).toEqual([kind === "link" ? "tiktok_url" : "clip_file", "streamed_from", "streamed_to", "streamer"].sort());
+  expect([...form.keys()].sort()).toEqual(
+    [kind === "link" ? "tiktok_url" : "clip_file", "streamed_from", "streamed_to", "streamer"].sort(),
+  );
   if (kind === "link") {
     expect(form.get("tiktok_url")).toBe("https://www.youtube.com/shorts/BaW_jenozKc");
   } else {

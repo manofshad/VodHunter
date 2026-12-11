@@ -22,7 +22,14 @@ interface HeaderProps {
   onGoHome: () => void;
 }
 
-function Header({ openPanel, historyButtonRef, shortcutButtonRef, onOpenHistory, onOpenShortcut, onGoHome }: HeaderProps) {
+function Header({
+  openPanel,
+  historyButtonRef,
+  shortcutButtonRef,
+  onOpenHistory,
+  onOpenShortcut,
+  onGoHome,
+}: HeaderProps) {
   return (
     <header className="border-b border-gray-700 bg-gray-900 px-3 py-4 sm:px-6">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 sm:gap-4">
@@ -86,8 +93,7 @@ function FeatureGrid() {
     },
     {
       title: "Match the Audio",
-      description:
-        "VodHunter compares the clip’s audio against the streamer’s VODs to locate the matching moment.",
+      description: "VodHunter compares the clip’s audio against the streamer’s VODs to locate the matching moment.",
     },
     {
       title: "Jump to the Source",

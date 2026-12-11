@@ -1,6 +1,6 @@
 # main/audio_source.py
 from abc import ABC, abstractmethod
-from typing import Optional
+
 from sources.audio_chunk import AudioChunk
 
 
@@ -8,20 +8,17 @@ class AudioSource(ABC):
     @abstractmethod
     def start(self) -> None:
         """Prepare the source (connect, spawn ffmpeg, open file, etc.)"""
-        pass
 
     @abstractmethod
-    def next_chunk(self) -> Optional[AudioChunk]:
+    def next_chunk(self) -> AudioChunk | None:
         """
         Return the next available AudioChunk.
         Return None if nothing is ready yet.
         """
-        pass
 
     @abstractmethod
     def stop(self) -> None:
         """Clean shutdown and resource cleanup"""
-        pass
 
     @property
     @abstractmethod
@@ -29,7 +26,6 @@ class AudioSource(ABC):
         """
         Creator identifier for rows emitted by this source.
         """
-        pass
 
     @property
     @abstractmethod
@@ -37,4 +33,3 @@ class AudioSource(ABC):
         """
         True if the source will never produce more chunks.
         """
-        pass

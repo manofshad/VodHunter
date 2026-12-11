@@ -17,7 +17,9 @@ beforeAll(() => {
   Object.defineProperties(HTMLDialogElement.prototype, {
     showModal: {
       configurable: true,
-      value(this: HTMLDialogElement) { this.setAttribute("open", ""); },
+      value(this: HTMLDialogElement) {
+        this.setAttribute("open", "");
+      },
     },
     close: {
       configurable: true,
@@ -30,7 +32,10 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  for (const [name, descriptor] of [["showModal", originalShowModal], ["close", originalClose]] satisfies [string, PropertyDescriptor | undefined][]) {
+  for (const [name, descriptor] of [
+    ["showModal", originalShowModal],
+    ["close", originalClose],
+  ] satisfies [string, PropertyDescriptor | undefined][]) {
     if (descriptor) {
       Object.defineProperty(HTMLDialogElement.prototype, name, descriptor);
     } else {
@@ -44,14 +49,14 @@ describe("shortcut instructions", () => {
     vi.resetAllMocks();
     window.localStorage.clear();
     window.history.replaceState(null, "", "/");
-    vi.mocked(listSearchableStreamers).mockResolvedValue([
-      { name: "StableRonaldo", profile_image_url: null },
-    ]);
+    vi.mocked(listSearchableStreamers).mockResolvedValue([{ name: "StableRonaldo", profile_image_url: null }]);
   });
 
   it("opens from the navbar, offers the shortcut file, and preserves the search form", async () => {
     render(<SearchPage />);
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "Streamer" }).hasAttribute("disabled")).toBe(false));
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Streamer" }).hasAttribute("disabled")).toBe(false),
+    );
     const urlInput = screen.getByPlaceholderText("Paste TikTok URL here");
     fireEvent.change(urlInput, { target: { value: "https://www.tiktok.com/@demo/video/123456789" } });
     fireEvent.click(screen.getByRole("combobox", { name: "Streamer" }));

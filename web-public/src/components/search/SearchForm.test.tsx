@@ -5,11 +5,31 @@ import { SearchForm } from "./SearchForm";
 import { ClipDraft } from "./clipSource";
 
 function form(source: ClipDraft, onFileSelect = vi.fn()) {
-  return <SearchForm source={source} streamer="jason" streamers={[{ name: "jason", profile_image_url: null }]}
-    loadingStreamers={false} streamerLoadError={null} streamerError={null} submitting={false} canSubmit={source.kind === "upload-selected"}
-    searchButtonLabel="Search" streamedFrom="" streamedTo="" streamerTriggerRef={createRef<HTMLButtonElement>()}
-    onSubmit={vi.fn()} onSourceModeChange={vi.fn()} onFileSelect={onFileSelect} onUrlChange={vi.fn()} onPaste={vi.fn()}
-    onSelectStreamer={vi.fn()} onDateRangeChange={vi.fn()}>{null}</SearchForm>;
+  return (
+    <SearchForm
+      source={source}
+      streamer="jason"
+      streamers={[{ name: "jason", profile_image_url: null }]}
+      loadingStreamers={false}
+      streamerLoadError={null}
+      streamerError={null}
+      submitting={false}
+      canSubmit={source.kind === "upload-selected"}
+      searchButtonLabel="Search"
+      streamedFrom=""
+      streamedTo=""
+      streamerTriggerRef={createRef<HTMLButtonElement>()}
+      onSubmit={vi.fn()}
+      onSourceModeChange={vi.fn()}
+      onFileSelect={onFileSelect}
+      onUrlChange={vi.fn()}
+      onPaste={vi.fn()}
+      onSelectStreamer={vi.fn()}
+      onDateRangeChange={vi.fn()}
+    >
+      {null}
+    </SearchForm>
+  );
 }
 
 it("accepts a picked file, resets the native picker, and supports selecting the same file again", () => {
@@ -19,7 +39,9 @@ it("accepts a picked file, resets the native picker, and supports selecting the 
   const file = new File(["clip"], "moment.mp4");
   fireEvent.change(input, { target: { files: [file] } });
   expect(input).toBeInstanceOf(HTMLInputElement);
-  if (!(input instanceof HTMLInputElement)) { throw new Error("Expected a native file picker"); }
+  if (!(input instanceof HTMLInputElement)) {
+    throw new Error("Expected a native file picker");
+  }
   expect(input.value).toBe("");
   fireEvent.change(input, { target: { files: [file] } });
   expect(onFileSelect).toHaveBeenNthCalledWith(1, file);
@@ -31,7 +53,9 @@ it("accepts a dropped file in the input area and clears a selected file", () => 
   const onFileSelect = vi.fn();
   const file = new File(["clip"], "a-long-downloaded-moment.webm");
   const { rerender } = render(form({ kind: "upload-empty" }, onFileSelect));
-  fireEvent.drop(screen.getByRole("button", { name: "Choose or drop a video file" }), { dataTransfer: { files: [file] } });
+  fireEvent.drop(screen.getByRole("button", { name: "Choose or drop a video file" }), {
+    dataTransfer: { files: [file] },
+  });
   expect(onFileSelect).toHaveBeenCalledWith(file);
   rerender(form({ kind: "upload-selected", file, durationSeconds: 12.5 }, onFileSelect));
   expect(screen.getByText(file.name)).toBeTruthy();

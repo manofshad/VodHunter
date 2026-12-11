@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import time
-from typing import Callable
+from collections.abc import Callable
+from dataclasses import dataclass
 
 from storage.database import PostgresDatabase
-
 
 ACTIVE_VECTOR_INDEXES_SQL = """
     SELECT
@@ -81,10 +80,7 @@ def list_active_vector_indexes(cursor) -> list[VectorIndex]:
 def require_active_vector_indexes(indexes: list[VectorIndex]) -> None:
     missing = sorted({index.partition_name for index in indexes if index.index_oid is None})
     if missing:
-        raise RuntimeError(
-            "Active embedding partitions lack a valid, ready cosine HNSW index: "
-            + ", ".join(missing)
-        )
+        raise RuntimeError("Active embedding partitions lack a valid, ready cosine HNSW index: " + ", ".join(missing))
 
 
 def prewarm_vector_indexes(
@@ -106,10 +102,7 @@ def prewarm_vector_indexes(
 
             indexes = list_active_vector_indexes(cursor)
             require_active_vector_indexes(indexes)
-            relations = [
-                (index.index_oid, index.index_name, index.size_bytes)
-                for index in indexes
-            ]
+            relations = [(index.index_oid, index.index_name, index.size_bytes) for index in indexes]
             cursor.execute(
                 """
                 SELECT index_relation.oid, index_relation.oid::regclass::text,

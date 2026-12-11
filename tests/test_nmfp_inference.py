@@ -4,14 +4,14 @@ import numpy as np
 import pytest
 
 from pipeline.nmfp_inference import (
+    NMFP_CODE_COMMIT,
+    NMFP_EMBEDDING_DIM,
     NMFP_MODEL_CONFIG_NAME,
+    NMFP_MODEL_VERSION,
+    NMFP_PREPROCESSING_VERSION,
     NMFPConfigurationError,
     NMFPFingerprinter,
     NMFPVersionMismatchError,
-    NMFP_EMBEDDING_DIM,
-    NMFP_MODEL_VERSION,
-    NMFP_PREPROCESSING_VERSION,
-    NMFP_CODE_COMMIT,
     _read_repository_commit,
     model_artifact_identity,
     segment_audio_windows,
@@ -153,7 +153,9 @@ def test_rejects_wrong_embedding_dimension() -> None:
     ],
 )
 def test_artifact_identity_is_stable_and_tracks_model_compatibility(
-    monkeypatch, attribute, changed_value,
+    monkeypatch,
+    attribute,
+    changed_value,
 ) -> None:
     identity = model_artifact_identity()
     assert len(identity) == 64

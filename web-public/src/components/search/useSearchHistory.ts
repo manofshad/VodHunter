@@ -1,11 +1,6 @@
 import { useCallback, useState } from "react";
 
-import {
-  addSearchHistoryEntry,
-  clearSearchHistory,
-  readSearchHistory,
-  SearchHistoryEntry,
-} from "./searchHistory";
+import { addSearchHistoryEntry, clearSearchHistory, readSearchHistory, SearchHistoryEntry } from "./searchHistory";
 
 export interface SearchHistoryState {
   entries: SearchHistoryEntry[];

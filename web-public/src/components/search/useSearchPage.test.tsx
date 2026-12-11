@@ -61,9 +61,7 @@ describe("useSearchPage shared jobs", () => {
     vi.resetAllMocks();
     window.localStorage.clear();
     window.history.replaceState(null, "", "/");
-    vi.mocked(listSearchableStreamers).mockResolvedValue([
-      { name: "jason", profile_image_url: null },
-    ]);
+    vi.mocked(listSearchableStreamers).mockResolvedValue([{ name: "jason", profile_image_url: null }]);
   });
 
   it("gives a share URL priority over an older local search", async () => {
@@ -85,34 +83,35 @@ describe("useSearchPage shared jobs", () => {
     expect(window.localStorage.getItem("vodhunter-public-active-search")).toBeNull();
   });
 
-  it.each([
-    tiktokUrl,
-    "https://www.instagram.com/reel/Cx123/",
-    "https://www.youtube.com/shorts/BaW_jenozKc",
-  ])("restores a completed result and its original clip URL %s", async (clipUrl) => {
-    window.history.replaceState(null, "", `/share#${searchToken}`);
-    vi.mocked(getSearchJob).mockResolvedValue(
-      job({
-        status: "completed",
-        stage: null,
-        finished_at: "2026-09-14T12:00:10Z",
-        result: result(),
-        tiktok_url: clipUrl,
-      }),
-    );
+  it.each([tiktokUrl, "https://www.instagram.com/reel/Cx123/", "https://www.youtube.com/shorts/BaW_jenozKc"])(
+    "restores a completed result and its original clip URL %s",
+    async (clipUrl) => {
+      window.history.replaceState(null, "", `/share#${searchToken}`);
+      vi.mocked(getSearchJob).mockResolvedValue(
+        job({
+          status: "completed",
+          stage: null,
+          finished_at: "2026-09-14T12:00:10Z",
+          result: result(),
+          tiktok_url: clipUrl,
+        }),
+      );
 
-    const { result: hook } = renderHook(() => useSearchPage());
+      const { result: hook } = renderHook(() => useSearchPage());
 
-    await waitFor(() => expect(hook.current.result?.video_id).toBe(7));
-    expect(hook.current.submitting).toBe(false);
-    expect(hook.current.submittedSource).toEqual({ kind: "link", url: clipUrl });
-    expect(hook.current.historyEntries).toHaveLength(1);
-    expect(hook.current.completedSearchFeedback).toEqual({ searchToken, feedback: null });
-  });
+      await waitFor(() => expect(hook.current.result?.video_id).toBe(7));
+      expect(hook.current.submitting).toBe(false);
+      expect(hook.current.submittedSource).toEqual({ kind: "link", url: clipUrl });
+      expect(hook.current.historyEntries).toHaveLength(1);
+      expect(hook.current.completedSearchFeedback).toEqual({ searchToken, feedback: null });
+    },
+  );
 
   it("restores a saved rating through authenticated job reload", async () => {
     window.history.replaceState(null, "", `/share#${searchToken}`);
-    const feedback = { rating: "down", updated_at: "2026-10-12T12:00:00Z" } satisfies NonNullable<SearchJobResponse["feedback"]>;
+    const feedback = { rating: "down", updated_at: "2026-10-12T12:00:00Z" } satisfies NonNullable<
+      SearchJobResponse["feedback"]
+    >;
     vi.mocked(getSearchJob).mockResolvedValue(job({ status: "completed", result: result(), feedback }));
     const { result: hook } = renderHook(() => useSearchPage());
     await waitFor(() => expect(hook.current.completedSearchFeedback).toEqual({ searchToken, feedback }));
@@ -155,52 +154,56 @@ describe("useSearchPage shared jobs", () => {
     expect(hook.current.submitting).toBe(false);
   });
 
-  it.each(["/share?search_id=42", "/share?search_id=not-a-job"])("rejects a legacy or malformed link %s instead of restoring local state", async (path) => {
-    window.localStorage.setItem(
-      "vodhunter-public-active-search",
-      JSON.stringify({ searchToken: otherToken, tiktokUrl: "https://www.tiktok.com/@old/video/1" }),
-    );
-    window.history.replaceState(null, "", path);
+  it.each(["/share?search_id=42", "/share?search_id=not-a-job"])(
+    "rejects a legacy or malformed link %s instead of restoring local state",
+    async (path) => {
+      window.localStorage.setItem(
+        "vodhunter-public-active-search",
+        JSON.stringify({ searchToken: otherToken, tiktokUrl: "https://www.tiktok.com/@old/video/1" }),
+      );
+      window.history.replaceState(null, "", path);
 
-    const { result: hook } = renderHook(() => useSearchPage());
+      const { result: hook } = renderHook(() => useSearchPage());
 
-    await waitFor(() => expect(hook.current.requestError).toBe("This VodHunter search link is invalid."));
-    expect(getSearchJob).not.toHaveBeenCalled();
-    expect(window.localStorage.getItem("vodhunter-public-active-search")).toBeNull();
-  });
+      await waitFor(() => expect(hook.current.requestError).toBe("This VodHunter search link is invalid."));
+      expect(getSearchJob).not.toHaveBeenCalled();
+      expect(window.localStorage.getItem("vodhunter-public-active-search")).toBeNull();
+    },
+  );
 
-  it.each([
-    tiktokUrl,
-    "https://www.instagram.com/reel/Cx123/",
-    "https://www.youtube.com/shorts/BaW_jenozKc",
-  ])("submits clip %s and moves to its canonical share URL", async (clipUrl) => {
-    vi.mocked(createSearchJob).mockResolvedValue({
-      search_token: otherToken,
-      status: "queued",
-      stage: "validating",
-    });
-    vi.mocked(getSearchJob).mockResolvedValue(job({ search_token: otherToken, tiktok_url: clipUrl }));
-    const { result: hook } = renderHook(() => useSearchPage());
+  it.each([tiktokUrl, "https://www.instagram.com/reel/Cx123/", "https://www.youtube.com/shorts/BaW_jenozKc"])(
+    "submits clip %s and moves to its canonical share URL",
+    async (clipUrl) => {
+      vi.mocked(createSearchJob).mockResolvedValue({
+        search_token: otherToken,
+        status: "queued",
+        stage: "validating",
+      });
+      vi.mocked(getSearchJob).mockResolvedValue(job({ search_token: otherToken, tiktok_url: clipUrl }));
+      const { result: hook } = renderHook(() => useSearchPage());
 
-    act(() => {
-      hook.current.onUrlChange(clipUrl);
-      hook.current.onSelectStreamer("jason");
-    });
-    await act(async () => {
-      hook.current.onSubmit({ preventDefault: vi.fn() } as never);
-    });
+      act(() => {
+        hook.current.onUrlChange(clipUrl);
+        hook.current.onSelectStreamer("jason");
+      });
+      await act(async () => {
+        hook.current.onSubmit({ preventDefault: vi.fn() } as never);
+      });
 
-    await waitFor(() => expect(createSearchJob).toHaveBeenCalledWith({
-      kind: "link",
-      url: clipUrl,
-      streamer: "jason",
-      streamedFrom: undefined,
-      streamedTo: undefined,
-    }));
-    expect(window.location.pathname).toBe("/share");
-    expect(window.location.search).toBe("");
-    expect(window.location.hash).toBe(`#${otherToken}`);
-  });
+      await waitFor(() =>
+        expect(createSearchJob).toHaveBeenCalledWith({
+          kind: "link",
+          url: clipUrl,
+          streamer: "jason",
+          streamedFrom: undefined,
+          streamedTo: undefined,
+        }),
+      );
+      expect(window.location.pathname).toBe("/share");
+      expect(window.location.search).toBe("");
+      expect(window.location.hash).toBe(`#${otherToken}`);
+    },
+  );
 
   it("does not resume legacy numeric local storage", async () => {
     window.localStorage.setItem("vodhunter-public-active-search", JSON.stringify({ searchId: 99, tiktokUrl }));
@@ -220,13 +223,28 @@ describe("useSearchPage shared jobs", () => {
   it("restarts polling when reopening the same token and ignores the prior in-flight response", async () => {
     window.history.replaceState(null, "", `/share#${searchToken}`);
     let finishOldPoll: ((value: SearchJobResponse) => void) | undefined;
-    vi.mocked(getSearchJob).mockImplementationOnce(() => new Promise((resolve) => { finishOldPoll = resolve; }))
+    vi.mocked(getSearchJob)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishOldPoll = resolve;
+          }),
+      )
       .mockResolvedValueOnce(job({ status: "completed", result: result() }));
-    const entry = createSearchHistoryEntry(result(), { kind: "link", url: tiktokUrl }, "2026-10-12T12:00:00Z", searchToken);
-    if (!entry) { throw new Error("Expected a saved result"); }
+    const entry = createSearchHistoryEntry(
+      result(),
+      { kind: "link", url: tiktokUrl },
+      "2026-10-12T12:00:00Z",
+      searchToken,
+    );
+    if (!entry) {
+      throw new Error("Expected a saved result");
+    }
     const { result: hook } = renderHook(() => useSearchPage());
     await waitFor(() => expect(getSearchJob).toHaveBeenCalledOnce());
-    act(() => { hook.current.onOpenHistory(entry); });
+    act(() => {
+      hook.current.onOpenHistory(entry);
+    });
     await waitFor(() => expect(hook.current.result?.video_id).toBe(7));
     expect(getSearchJob).toHaveBeenCalledTimes(2);
     await act(async () => {
@@ -239,21 +257,38 @@ describe("useSearchPage shared jobs", () => {
 
   it("clears date filters and preserves a saved supported streamer when the streamer list finishes loading", async () => {
     let finishStreamers: ((value: Awaited<ReturnType<typeof listSearchableStreamers>>) => void) | undefined;
-    vi.mocked(listSearchableStreamers).mockImplementationOnce(() => new Promise((resolve) => { finishStreamers = resolve; }));
+    vi.mocked(listSearchableStreamers).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishStreamers = resolve;
+        }),
+    );
     vi.mocked(getSearchJob).mockResolvedValue(job({ status: "completed", result: result() }));
-    const entry = createSearchHistoryEntry(result(), { kind: "link", url: tiktokUrl }, "2026-10-12T12:00:00Z", searchToken);
-    if (!entry) { throw new Error("Expected a saved result"); }
+    const entry = createSearchHistoryEntry(
+      result(),
+      { kind: "link", url: tiktokUrl },
+      "2026-10-12T12:00:00Z",
+      searchToken,
+    );
+    if (!entry) {
+      throw new Error("Expected a saved result");
+    }
     const { result: hook } = renderHook(() => useSearchPage());
-    act(() => { hook.current.onDateRangeChange("2026-10-01", "2026-10-12"); });
-    act(() => { hook.current.onOpenHistory(entry); });
+    act(() => {
+      hook.current.onDateRangeChange("2026-10-01", "2026-10-12");
+    });
+    act(() => {
+      hook.current.onOpenHistory(entry);
+    });
     expect(hook.current.streamedFrom).toBe("");
     expect(hook.current.streamedTo).toBe("");
-    await act(async () => { finishStreamers?.([{ name: "jason", profile_image_url: null }]); });
+    await act(async () => {
+      finishStreamers?.([{ name: "jason", profile_image_url: null }]);
+    });
     expect(hook.current.streamer).toBe("jason");
     expect(createSearchJob).not.toHaveBeenCalled();
   });
 });
-
 
 describe("useSearchPage uploaded clips", () => {
   beforeEach(() => {
@@ -265,8 +300,15 @@ describe("useSearchPage uploaded clips", () => {
 
   it("switches away from a URL, uploads the real file, and persists only metadata", async () => {
     let finishCreate: ((created: Awaited<ReturnType<typeof createSearchJob>>) => void) | undefined;
-    vi.mocked(createSearchJob).mockImplementation(() => new Promise((resolve) => { finishCreate = resolve; }));
-    vi.mocked(getSearchJob).mockResolvedValue(job({ input_type: "upload", clip_filename: "moment.mkv", tiktok_url: null }));
+    vi.mocked(createSearchJob).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishCreate = resolve;
+        }),
+    );
+    vi.mocked(getSearchJob).mockResolvedValue(
+      job({ input_type: "upload", clip_filename: "moment.mkv", tiktok_url: null }),
+    );
     const { result: hook } = renderHook(() => useSearchPage());
     await waitFor(() => expect(hook.current.loadingStreamers).toBe(false));
     const file = new File(["clip bytes"], "moment.mkv");
@@ -277,14 +319,27 @@ describe("useSearchPage uploaded clips", () => {
       hook.current.onSelectStreamer("jason");
       hook.current.onDateRangeChange("2026-10-01", "2026-10-12");
     });
-    act(() => { hook.current.onSubmit({ preventDefault: vi.fn() } as never); });
+    act(() => {
+      hook.current.onSubmit({ preventDefault: vi.fn() } as never);
+    });
     expect(hook.current.searchButtonLabel).toBe("Uploading...");
     expect(hook.current.activeSearchStage).toBe("uploading");
-    expect(createSearchJob).toHaveBeenCalledWith({ kind: "upload", file, streamer: "jason", streamedFrom: "2026-10-01", streamedTo: "2026-10-12" });
-    await act(async () => { finishCreate?.({ search_token: searchToken, status: "queued", stage: "validating" }); });
+    expect(createSearchJob).toHaveBeenCalledWith({
+      kind: "upload",
+      file,
+      streamer: "jason",
+      streamedFrom: "2026-10-01",
+      streamedTo: "2026-10-12",
+    });
+    await act(async () => {
+      finishCreate?.({ search_token: searchToken, status: "queued", stage: "validating" });
+    });
     expect(hook.current.searchButtonLabel).toBe("Searching...");
     expect(JSON.parse(window.localStorage.getItem("vodhunter-public-active-search") ?? "null")).toEqual({
-      searchToken, source: { kind: "upload", filename: "moment.mkv" }, streamedFrom: "2026-10-01", streamedTo: "2026-10-12",
+      searchToken,
+      source: { kind: "upload", filename: "moment.mkv" },
+      streamedFrom: "2026-10-01",
+      streamedTo: "2026-10-12",
     });
     expect(hook.current.source).toEqual({ kind: "upload-selected", file });
   });
@@ -294,14 +349,16 @@ describe("useSearchPage uploaded clips", () => {
     vi.mocked(createSearchJob)
       .mockResolvedValueOnce({ search_token: searchToken, status: "queued", stage: "validating" })
       .mockResolvedValueOnce({ search_token: otherToken, status: "queued", stage: "validating" });
-    vi.mocked(getSearchJob).mockImplementation(async (token) => job({
-      search_token: token,
-      status: "completed",
-      input_type: "upload",
-      clip_filename: "caf\u00e9 moment.mp4",
-      tiktok_url: null,
-      result: result(),
-    }));
+    vi.mocked(getSearchJob).mockImplementation(async (token) =>
+      job({
+        search_token: token,
+        status: "completed",
+        input_type: "upload",
+        clip_filename: "caf\u00e9 moment.mp4",
+        tiktok_url: null,
+        result: result(),
+      }),
+    );
     const { result: hook } = renderHook(() => useSearchPage());
     await waitFor(() => expect(hook.current.loadingStreamers).toBe(false));
     act(() => {
@@ -309,61 +366,120 @@ describe("useSearchPage uploaded clips", () => {
       hook.current.onFileSelect(file);
       hook.current.onSelectStreamer("jason");
     });
-    await act(async () => { hook.current.onSubmit({ preventDefault: vi.fn() } as never); });
+    await act(async () => {
+      hook.current.onSubmit({ preventDefault: vi.fn() } as never);
+    });
     await waitFor(() => expect(hook.current.result?.found).toBe(true));
     expect(hook.current.submittedSource).toEqual({ kind: "upload", filename: "caf\u00e9 moment.mp4" });
     expect(hook.current.source).toEqual({ kind: "upload-selected", file });
     expect(hook.current.canSubmit).toBe(true);
 
-    await act(async () => { hook.current.onSubmit({ preventDefault: vi.fn() } as never); });
+    await act(async () => {
+      hook.current.onSubmit({ preventDefault: vi.fn() } as never);
+    });
     expect(createSearchJob).toHaveBeenNthCalledWith(2, {
-      kind: "upload", file, streamer: "jason", streamedFrom: undefined, streamedTo: undefined,
+      kind: "upload",
+      file,
+      streamer: "jason",
+      streamedFrom: undefined,
+      streamedTo: undefined,
     });
     await waitFor(() => expect(hook.current.completedSearchFeedback?.searchToken).toBe(otherToken));
     expect(hook.current.source).toEqual({ kind: "upload-selected", file });
     expect(hook.current.requestError).toBeNull();
   });
 
-  it.each(["share", "saved"])("does not associate a selected file with a different %s upload token", async (entryPoint) => {
-    window.localStorage.setItem("vodhunter-public-active-search", JSON.stringify({ searchToken, tiktokUrl, source: { kind: "upload", filename: "moment.mp4" } }));
-    if (entryPoint === "share") { window.history.replaceState(null, "", `/share#${searchToken}`); }
-    let finishPoll: ((value: SearchJobResponse) => void) | undefined;
-    vi.mocked(getSearchJob).mockImplementation(() => new Promise((resolve) => { finishPoll = resolve; }));
-    const { result: hook } = renderHook(() => useSearchPage());
-    await waitFor(() => expect(getSearchJob).toHaveBeenCalledWith(searchToken));
-    act(() => { hook.current.onFileSelect(new File(["different clip"], "moment.mp4")); });
-    await act(async () => {
-      finishPoll?.(job({ status: "completed", input_type: "upload", clip_filename: "moment.mp4", tiktok_url: tiktokUrl, result: result() }));
-    });
-    expect(hook.current.source).toEqual({ kind: "upload-restored", filename: "moment.mp4" });
-    expect(hook.current.submittedSource).toEqual({ kind: "upload", filename: "moment.mp4" });
-    expect(hook.current.canSubmit).toBe(false);
-  });
+  it.each(["share", "saved"])(
+    "does not associate a selected file with a different %s upload token",
+    async (entryPoint) => {
+      window.localStorage.setItem(
+        "vodhunter-public-active-search",
+        JSON.stringify({ searchToken, tiktokUrl, source: { kind: "upload", filename: "moment.mp4" } }),
+      );
+      if (entryPoint === "share") {
+        window.history.replaceState(null, "", `/share#${searchToken}`);
+      }
+      let finishPoll: ((value: SearchJobResponse) => void) | undefined;
+      vi.mocked(getSearchJob).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            finishPoll = resolve;
+          }),
+      );
+      const { result: hook } = renderHook(() => useSearchPage());
+      await waitFor(() => expect(getSearchJob).toHaveBeenCalledWith(searchToken));
+      act(() => {
+        hook.current.onFileSelect(new File(["different clip"], "moment.mp4"));
+      });
+      await act(async () => {
+        finishPoll?.(
+          job({
+            status: "completed",
+            input_type: "upload",
+            clip_filename: "moment.mp4",
+            tiktok_url: tiktokUrl,
+            result: result(),
+          }),
+        );
+      });
+      expect(hook.current.source).toEqual({ kind: "upload-restored", filename: "moment.mp4" });
+      expect(hook.current.submittedSource).toEqual({ kind: "upload", filename: "moment.mp4" });
+      expect(hook.current.canSubmit).toBe(false);
+    },
+  );
 
-  it.each(["share", "saved"])("restores %s upload metadata without a stale URL and requires a file before rerunning", async (entryPoint) => {
-    window.localStorage.setItem("vodhunter-public-active-search", JSON.stringify({ searchToken, tiktokUrl, source: { kind: "upload", filename: "moment.mp4" } }));
-    if (entryPoint === "share") { window.history.replaceState(null, "", `/share#${searchToken}`); }
-    vi.mocked(getSearchJob).mockResolvedValue(job({ status: "completed", input_type: "upload", clip_filename: "moment.mp4", tiktok_url: tiktokUrl, result: result() }));
-    const { result: hook } = renderHook(() => useSearchPage());
-    await waitFor(() => expect(hook.current.result?.found).toBe(true));
-    expect(hook.current.submittedSource).toEqual({ kind: "upload", filename: "moment.mp4" });
-    expect(hook.current.source).toEqual({ kind: "upload-restored", filename: "moment.mp4" });
-    expect(hook.current.canSubmit).toBe(false);
-    expect(hook.current.historyEntries[0]).toMatchObject({ id: `upload::${searchToken}`, source: { kind: "upload", filename: "moment.mp4" } });
-    await act(async () => { hook.current.onSubmit({ preventDefault: vi.fn() } as never); });
-    expect(createSearchJob).not.toHaveBeenCalled();
-    expect(hook.current.requestError).toBe("Choose a video file to search again.");
-    act(() => { hook.current.onFileSelect(new File(["new clip"], "next.webm")); });
-    expect(hook.current.canSubmit).toBe(true);
-    expect(hook.current.submittedSource).toEqual({ kind: "upload", filename: "moment.mp4" });
-    act(() => { hook.current.onSourceModeChange("link"); hook.current.onUrlChange(tiktokUrl); });
-    expect(hook.current.submittedSource).toEqual({ kind: "upload", filename: "moment.mp4" });
-    expect(hook.current.requestError).toBeNull();
-  });
+  it.each(["share", "saved"])(
+    "restores %s upload metadata without a stale URL and requires a file before rerunning",
+    async (entryPoint) => {
+      window.localStorage.setItem(
+        "vodhunter-public-active-search",
+        JSON.stringify({ searchToken, tiktokUrl, source: { kind: "upload", filename: "moment.mp4" } }),
+      );
+      if (entryPoint === "share") {
+        window.history.replaceState(null, "", `/share#${searchToken}`);
+      }
+      vi.mocked(getSearchJob).mockResolvedValue(
+        job({
+          status: "completed",
+          input_type: "upload",
+          clip_filename: "moment.mp4",
+          tiktok_url: tiktokUrl,
+          result: result(),
+        }),
+      );
+      const { result: hook } = renderHook(() => useSearchPage());
+      await waitFor(() => expect(hook.current.result?.found).toBe(true));
+      expect(hook.current.submittedSource).toEqual({ kind: "upload", filename: "moment.mp4" });
+      expect(hook.current.source).toEqual({ kind: "upload-restored", filename: "moment.mp4" });
+      expect(hook.current.canSubmit).toBe(false);
+      expect(hook.current.historyEntries[0]).toMatchObject({
+        id: `upload::${searchToken}`,
+        source: { kind: "upload", filename: "moment.mp4" },
+      });
+      await act(async () => {
+        hook.current.onSubmit({ preventDefault: vi.fn() } as never);
+      });
+      expect(createSearchJob).not.toHaveBeenCalled();
+      expect(hook.current.requestError).toBe("Choose a video file to search again.");
+      act(() => {
+        hook.current.onFileSelect(new File(["new clip"], "next.webm"));
+      });
+      expect(hook.current.canSubmit).toBe(true);
+      expect(hook.current.submittedSource).toEqual({ kind: "upload", filename: "moment.mp4" });
+      act(() => {
+        hook.current.onSourceModeChange("link");
+        hook.current.onUrlChange(tiktokUrl);
+      });
+      expect(hook.current.submittedSource).toEqual({ kind: "upload", filename: "moment.mp4" });
+      expect(hook.current.requestError).toBeNull();
+    },
+  );
 
   it("never falls back to a stale link when an uploaded job has no filename", async () => {
     window.localStorage.setItem("vodhunter-public-active-search", JSON.stringify({ searchToken, tiktokUrl }));
-    vi.mocked(getSearchJob).mockResolvedValue(job({ status: "completed", input_type: "upload", clip_filename: null, tiktok_url: null, result: result() }));
+    vi.mocked(getSearchJob).mockResolvedValue(
+      job({ status: "completed", input_type: "upload", clip_filename: null, tiktok_url: null, result: result() }),
+    );
     const { result: hook } = renderHook(() => useSearchPage());
     await waitFor(() => expect(hook.current.result?.found).toBe(true));
     expect(hook.current.submittedSource).toBeNull();
@@ -375,14 +491,21 @@ describe("useSearchPage uploaded clips", () => {
   it("rejects invalid extension and oversize files, then clears errors when switching modes", async () => {
     const { result: hook } = renderHook(() => useSearchPage());
     await waitFor(() => expect(hook.current.loadingStreamers).toBe(false));
-    act(() => { hook.current.onSourceModeChange("upload"); hook.current.onFileSelect(new File(["text"], "notes.txt")); });
+    act(() => {
+      hook.current.onSourceModeChange("upload");
+      hook.current.onFileSelect(new File(["text"], "notes.txt"));
+    });
     expect(hook.current.canSubmit).toBe(false);
     expect(hook.current.requestError).toBe("Choose an MP4, MOV, M4V, WebM, or MKV video file.");
     const hugeFile = new File(["clip"], "large.mp4");
     Object.defineProperty(hugeFile, "size", { value: 100 * 1024 * 1024 + 1 });
-    act(() => { hook.current.onFileSelect(hugeFile); });
+    act(() => {
+      hook.current.onFileSelect(hugeFile);
+    });
     expect(hook.current.requestError).toBe("Choose a video file of 100 MB or smaller.");
-    act(() => { hook.current.onSourceModeChange("link"); });
+    act(() => {
+      hook.current.onSourceModeChange("link");
+    });
     expect(hook.current.requestError).toBeNull();
     expect(hook.current.source).toEqual({ kind: "link", url: "" });
     expect(createSearchJob).not.toHaveBeenCalled();
@@ -397,31 +520,48 @@ describe("useSearchPage uploaded clips", () => {
     const originalCreate = document.createElement.bind(document);
     const createElement = vi.spyOn(document, "createElement").mockImplementation((tag, options) => {
       const element = originalCreate(tag, options);
-      if (element instanceof HTMLVideoElement) { videos.push(element); }
+      if (element instanceof HTMLVideoElement) {
+        videos.push(element);
+      }
       return element;
     });
     const { result: hook, unmount } = renderHook(() => useSearchPage());
     await waitFor(() => expect(hook.current.loadingStreamers).toBe(false));
-    act(() => { hook.current.onFileSelect(new File(["first"], "first.mp4")); });
+    act(() => {
+      hook.current.onFileSelect(new File(["first"], "first.mp4"));
+    });
     const first = videos[0];
     const staleCallback = first.onloadedmetadata;
     Object.defineProperty(first, "duration", { value: 181 });
-    act(() => { first.dispatchEvent(new Event("loadedmetadata")); });
+    act(() => {
+      first.dispatchEvent(new Event("loadedmetadata"));
+    });
     expect(hook.current.canSubmit).toBe(false);
     expect(hook.current.requestError).toBe("Choose a video no longer than 3 minutes.");
-    act(() => { hook.current.onDateRangeChange("2026-10-01", "2026-10-12"); });
+    act(() => {
+      hook.current.onDateRangeChange("2026-10-01", "2026-10-12");
+    });
     expect(hook.current.requestError).toBe("Choose a video no longer than 3 minutes.");
-    act(() => { hook.current.onSourceModeChange("upload"); });
+    act(() => {
+      hook.current.onSourceModeChange("upload");
+    });
     expect(hook.current.requestError).toBe("Choose a video no longer than 3 minutes.");
     const secondFile = new File(["second"], "second.mkv");
-    act(() => { hook.current.onFileSelect(secondFile); });
+    act(() => {
+      hook.current.onFileSelect(secondFile);
+    });
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:first");
-    act(() => { staleCallback?.call(first, new Event("loadedmetadata")); videos[1].dispatchEvent(new Event("error")); });
+    act(() => {
+      staleCallback?.call(first, new Event("loadedmetadata"));
+      videos[1].dispatchEvent(new Event("error"));
+    });
     expect(hook.current.source).toEqual({ kind: "upload-selected", file: secondFile });
     expect(hook.current.canSubmit).toBe(true);
     expect(hook.current.requestError).toBeNull();
     Object.defineProperty(videos[1], "duration", { value: 12.5 });
-    act(() => { videos[1].dispatchEvent(new Event("loadedmetadata")); });
+    act(() => {
+      videos[1].dispatchEvent(new Event("loadedmetadata"));
+    });
     expect(hook.current.source).toEqual({ kind: "upload-selected", file: secondFile, durationSeconds: 12.5 });
     unmount();
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:second");
@@ -431,23 +571,36 @@ describe("useSearchPage uploaded clips", () => {
   });
 });
 
-
 it("does not let a pending clipboard read replace a newly selected upload", async () => {
   vi.resetAllMocks();
   window.localStorage.clear();
   window.history.replaceState(null, "", "/");
   vi.mocked(listSearchableStreamers).mockResolvedValue([{ name: "jason", profile_image_url: null }]);
   let finishPaste: ((text: string) => void) | undefined;
-  Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
-    readText: () => new Promise<string>((resolve) => { finishPaste = resolve; }),
-  } });
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: {
+      readText: () =>
+        new Promise<string>((resolve) => {
+          finishPaste = resolve;
+        }),
+    },
+  });
   const { result: hook } = renderHook(() => useSearchPage());
   await waitFor(() => expect(hook.current.loadingStreamers).toBe(false));
   let paste: Promise<void> | undefined;
-  act(() => { paste = hook.current.onPaste(); });
+  act(() => {
+    paste = hook.current.onPaste();
+  });
   const file = new File(["clip"], "moment.mp4");
-  act(() => { hook.current.onSourceModeChange("upload"); hook.current.onFileSelect(file); });
-  await act(async () => { finishPaste?.(tiktokUrl); await paste; });
+  act(() => {
+    hook.current.onSourceModeChange("upload");
+    hook.current.onFileSelect(file);
+  });
+  await act(async () => {
+    finishPaste?.(tiktokUrl);
+    await paste;
+  });
   expect(hook.current.source).toEqual({ kind: "upload-selected", file });
   expect(hook.current.requestError).toBeNull();
 });

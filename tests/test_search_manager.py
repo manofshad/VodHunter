@@ -1,6 +1,6 @@
 import os
 import tempfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -74,9 +74,7 @@ class TestSearchManager:
             outcome = manager.search_clip_url(
                 url,
                 "xqc",
-                on_stage_timing=lambda stage, duration_ms: stage_timings.append(
-                    (stage, duration_ms)
-                ),
+                on_stage_timing=lambda stage, duration_ms: stage_timings.append((stage, duration_ms)),
             )
             assert downloader.download_calls == [url]
             assert service.searched_paths == [(clip_path, "xqc")]
@@ -94,8 +92,8 @@ class TestSearchManager:
             with open(clip_path, "wb") as f:
                 f.write(b"clip")
             date_range = SearchDateRange(
-                streamed_from=datetime(2026, 4, 1, tzinfo=timezone.utc),
-                streamed_to=datetime(2026, 4, 8, tzinfo=timezone.utc),
+                streamed_from=datetime(2026, 4, 1, tzinfo=UTC),
+                streamed_to=datetime(2026, 4, 8, tzinfo=UTC),
             )
             service = FakeSearchService()
             downloader = FakeDownloader(downloaded_path=clip_path)

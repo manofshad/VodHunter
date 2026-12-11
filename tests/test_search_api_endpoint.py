@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -6,14 +6,13 @@ from fastapi.testclient import TestClient
 from backend.apps.public import create_public_app
 from search.models import (
     SearchDateRange,
-    SearchFeedbackRecord,
     SearchExecutionMetadata,
+    SearchFeedbackRecord,
     SearchJobRecord,
     SearchRequestOutcome,
     SearchResult,
 )
 from storage.records import SearchableStreamer
-
 
 SEARCH_TOKEN = "A" * 43
 AUTH_HEADERS = {"Authorization": f"Bearer {SEARCH_TOKEN}"}
@@ -61,6 +60,7 @@ class StubStore:
             SearchableStreamer(name="xqc", profile_image_url="https://cdn/xqc.png"),
             SearchableStreamer(name="jason", profile_image_url=None),
         ]
+
     def list_searchable_streamers(self) -> list[SearchableStreamer]:
         return list(self.streamers)
 
@@ -68,6 +68,7 @@ class StubStore:
         normalized_name = (name or "").strip().lower()
         mapping = {"xqc": 1, "jason": 2}
         return mapping.get(normalized_name)
+
 
 class StubSearchJobService:
     def __init__(self):
@@ -113,9 +114,15 @@ def build_client(app_factory):
 
 def feedback_job(*, status="completed", found=True):
     return SearchJobRecord(
-        id=101, status=status, stage=None, created_at="2026-10-12T11:00:00Z",
-        started_at=None, finished_at=None, result=SearchResult(found=found),
-        error_code=None, error_message=None,
+        id=101,
+        status=status,
+        stage=None,
+        created_at="2026-10-12T11:00:00Z",
+        started_at=None,
+        finished_at=None,
+        result=SearchResult(found=found),
+        error_code=None,
+        error_message=None,
     )
 
 
@@ -138,8 +145,11 @@ def test_feedback_rejects_missing_malformed_or_unissued_bearer(authorization):
     app, client = build_client(create_public_app)
     app.state.search_job_service.jobs[SEARCH_TOKEN] = feedback_job()
     with client:
-        response = client.put("/api/search/clip/feedback", json={"rating": "up"},
-            headers={"Authorization": authorization} if authorization else {})
+        response = client.put(
+            "/api/search/clip/feedback",
+            json={"rating": "up"},
+            headers={"Authorization": authorization} if authorization else {},
+        )
     assert response.status_code == 404
     assert response.json() == {"detail": {"code": "SEARCH_NOT_FOUND", "message": "Search job was not found"}}
     assert response.headers["cache-control"] == "no-store"
@@ -171,20 +181,21 @@ def test_searchable_streamers_are_browser_cacheable() -> None:
         response = client.get("/api/search/streamers")
 
     assert response.status_code == 200
-    assert response.headers["cache-control"] == (
-        "public, max-age=300, stale-while-revalidate=3600"
-    )
+    assert response.headers["cache-control"] == ("public, max-age=300, stale-while-revalidate=3600")
     assert response.json() == [
         {"name": "xqc", "profile_image_url": "https://cdn/xqc.png"},
         {"name": "jason", "profile_image_url": None},
     ]
 
 
-@pytest.mark.parametrize("url", [
-    "https://www.tiktok.com/@u/video/1",
-    "https://www.instagram.com/reel/Cx123/",
-    "https://www.youtube.com/shorts/BaW_jenozKc",
-])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://www.tiktok.com/@u/video/1",
+        "https://www.instagram.com/reel/Cx123/",
+        "https://www.youtube.com/shorts/BaW_jenozKc",
+    ],
+)
 def test_public_search_endpoint_accepts_supported_clip_url(url: str) -> None:
     app, client = build_client(create_public_app)
 
@@ -232,12 +243,15 @@ def test_public_search_endpoint_accepts_tiktok_short_share_url() -> None:
     assert app.state.search_job_service.created_jobs[0]["tiktok_url"] == "https://www.tiktok.com/t/ZP8ctwC2V/"
 
 
-@pytest.mark.parametrize("url", [
-    "https://www.tiktok.com/@jasontheween",
-    "https://www.instagram.com/profile/",
-    "https://www.youtube.com/watch?v=BaW_jenozKc",
-    "https://www.youtube.com.evil.test/shorts/BaW_jenozKc",
-])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://www.tiktok.com/@jasontheween",
+        "https://www.instagram.com/profile/",
+        "https://www.youtube.com/watch?v=BaW_jenozKc",
+        "https://www.youtube.com.evil.test/shorts/BaW_jenozKc",
+    ],
+)
 def test_public_search_endpoint_rejects_non_clip_url_before_queueing(url: str) -> None:
     app, client = build_client(create_public_app)
 
@@ -297,8 +311,8 @@ def test_public_search_endpoint_accepts_date_range() -> None:
     assert response.status_code == 202
     date_range = app.state.search_job_service.created_jobs[0]["date_range"]
     assert date_range == SearchDateRange(
-        streamed_from=datetime(2026, 4, 1, tzinfo=timezone.utc),
-        streamed_to=datetime(2026, 4, 8, tzinfo=timezone.utc),
+        streamed_from=datetime(2026, 4, 1, tzinfo=UTC),
+        streamed_to=datetime(2026, 4, 8, tzinfo=UTC),
     )
 
 
@@ -504,7 +518,7 @@ def test_public_search_job_endpoint_returns_restored_multi_segment_payload() -> 
 
 
 def test_public_search_job_endpoint_returns_404_for_unknown_job() -> None:
-    app, client = build_client(create_public_app)
+    _app, client = build_client(create_public_app)
 
     with client:
         response = client.get("/api/search/clip", headers={"Authorization": f"Bearer {'B' * 43}"})
@@ -513,12 +527,20 @@ def test_public_search_job_endpoint_returns_404_for_unknown_job() -> None:
     assert response.json()["detail"]["code"] == "SEARCH_NOT_FOUND"
 
 
-@pytest.mark.parametrize("authorization", [
-    None, "", "Bearer 101", "Basic " + SEARCH_TOKEN,
-    "Bearer " + "A" * 42, "Bearer " + "A" * 44,
-])
+@pytest.mark.parametrize(
+    "authorization",
+    [
+        None,
+        "",
+        "Bearer 101",
+        "Basic " + SEARCH_TOKEN,
+        "Bearer " + "A" * 42,
+        "Bearer " + "A" * 44,
+    ],
+)
 def test_search_reads_require_an_exact_bearer_capability(authorization) -> None:
     app, client = build_client(create_public_app)
+
     # Invalid credentials must be rejected before a service lookup.
     def unexpected_lookup(token):
         raise AssertionError("Invalid credential reached search lookup")

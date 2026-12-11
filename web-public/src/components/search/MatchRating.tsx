@@ -25,12 +25,24 @@ export function MatchRating({ search }: { search: CompletedSearchFeedback }) {
   return (
     <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-gray-700 pt-1">
       <div role="status" aria-live="polite" className="min-w-0 text-xs text-gray-400">
-        {state.kind === "saving" ? "Saving feedback..." : state.kind === "error" ? (
+        {state.kind === "saving" ? (
+          "Saving feedback..."
+        ) : state.kind === "error" ? (
           <span>
             Could not save feedback. {state.saved ? "Your previous rating is still saved. " : ""}
-            <button type="button" className="underline underline-offset-4 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fb2844]" onClick={() => void save(state.attempted)}>Retry</button>
+            <button
+              type="button"
+              className="underline underline-offset-4 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fb2844]"
+              onClick={() => void save(state.attempted)}
+            >
+              Retry
+            </button>
           </span>
-        ) : state.saved ? "Feedback saved." : "Was this match correct?"}
+        ) : state.saved ? (
+          "Feedback saved."
+        ) : (
+          "Was this match correct?"
+        )}
       </div>
       <div className="flex shrink-0 items-center gap-1.5" role="group" aria-label="Rate this match">
         {(["up", "down"] satisfies MatchRatingValue[]).map((rating) => {

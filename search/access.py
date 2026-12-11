@@ -4,7 +4,6 @@ import hashlib
 import re
 import secrets
 
-
 _TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_-]{43}\Z")
 
 

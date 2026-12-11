@@ -1,32 +1,43 @@
 from __future__ import annotations
 
-from concurrent.futures import Executor
 import asyncio
 import logging
 import time
-from typing import Callable, Literal
+from collections.abc import Callable
+from concurrent.futures import Executor
+from typing import Literal
 
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
 from backend.observability import observe_terminal_search
-from backend.services.remote_clip_downloader import DownloadError, DownloadFailureDiagnostics, InvalidClipUrlError, validate_clip_url
+from backend.services.remote_clip_downloader import (
+    DownloadError,
+    DownloadFailureDiagnostics,
+    InvalidClipUrlError,
+    validate_clip_url,
+)
 from backend.services.search_manager import InputDurationExceededError, SearchInputError
 from backend.services.uploaded_clip_store import StagedUpload, UploadedClipStore
 from search.access import create_search_token
 from search.models import SearchDateRange, SearchFeedbackRecord, SearchJobRecord, SearchRequestOutcome
 from storage.search_job_repository import SearchJobRepository
 
-
 logger = logging.getLogger("uvicorn.error")
 
 
 def _duration_ms(seconds: float) -> int:
-    return max(int(round(seconds * 1000.0)), 0)
+    return max(round(seconds * 1000.0), 0)
 
 
 class SearchJobService:
-    def __init__(self, jobs: SearchJobRepository, search_manager, executor: Executor, upload_store: UploadedClipStore | None = None):
+    def __init__(
+        self,
+        jobs: SearchJobRepository,
+        search_manager,
+        executor: Executor,
+        upload_store: UploadedClipStore | None = None,
+    ):
         self.jobs = jobs
         self.search_manager = search_manager
         self.executor = executor
@@ -55,25 +66,38 @@ class SearchJobService:
             search_id,
             streamer,
             lambda on_stage_change, on_stage_timing: self.search_manager.search_clip_url(
-                normalized_tiktok_url, streamer, date_range=date_range,
-                on_stage_change=on_stage_change, on_stage_timing=on_stage_timing,
+                normalized_tiktok_url,
+                streamer,
+                date_range=date_range,
+                on_stage_change=on_stage_change,
+                on_stage_timing=on_stage_timing,
             ),
             accepted_started_at,
         )
         return search_token
 
     async def create_uploaded_search_job(
-        self, *, clip_file: UploadFile, streamer: str, creator_id: int | None,
+        self,
+        *,
+        clip_file: UploadFile,
+        streamer: str,
+        creator_id: int | None,
         date_range: SearchDateRange | None = None,
     ) -> str:
         if self.upload_store is None:
             raise RuntimeError("Upload storage is unavailable")
         accepted_started_at = time.perf_counter()
         upload = await self.upload_store.stage(clip_file)
-        submission = asyncio.create_task(run_in_threadpool(
-            self._submit_uploaded_search_job, upload, streamer, creator_id,
-            date_range, accepted_started_at,
-        ))
+        submission = asyncio.create_task(
+            run_in_threadpool(
+                self._submit_uploaded_search_job,
+                upload,
+                streamer,
+                creator_id,
+                date_range,
+                accepted_started_at,
+            )
+        )
         try:
             return await asyncio.shield(submission)
         except asyncio.CancelledError:
@@ -81,23 +105,36 @@ class SearchJobService:
             raise
 
     def _submit_uploaded_search_job(
-        self, upload: StagedUpload, streamer: str, creator_id: int | None,
-        date_range: SearchDateRange | None, accepted_started_at: float,
+        self,
+        upload: StagedUpload,
+        streamer: str,
+        creator_id: int | None,
+        date_range: SearchDateRange | None,
+        accepted_started_at: float,
     ) -> str:
         search_token = create_search_token()
         search_id = None
         try:
             search_id = self.jobs.create_uploaded_search_job(
-                search_token=search_token, clip_filename=upload.filename,
-                streamer=streamer, creator_id=creator_id, date_range=date_range,
+                search_token=search_token,
+                clip_filename=upload.filename,
+                streamer=streamer,
+                creator_id=creator_id,
+                date_range=date_range,
             )
             future = self.executor.submit(
-                self._run_public_search_job, search_id, streamer,
+                self._run_public_search_job,
+                search_id,
+                streamer,
                 lambda on_stage_change, on_stage_timing: self.search_manager.search_uploaded_file(
-                    str(upload.path), streamer, date_range=date_range,
-                    on_stage_change=on_stage_change, on_stage_timing=on_stage_timing,
+                    str(upload.path),
+                    streamer,
+                    date_range=date_range,
+                    on_stage_change=on_stage_change,
+                    on_stage_timing=on_stage_timing,
                 ),
-                accepted_started_at, upload,
+                accepted_started_at,
+                upload,
             )
         except BaseException:
             if search_id is not None:
@@ -108,7 +145,9 @@ class SearchJobService:
         def completed(done):
             try:
                 if done.cancelled():
-                    self._fail_upload_submission(search_id, "SEARCH_CANCELLED", "Uploaded search was cancelled. Please try again.")
+                    self._fail_upload_submission(
+                        search_id, "SEARCH_CANCELLED", "Uploaded search was cancelled. Please try again."
+                    )
             finally:
                 self.upload_store.cleanup(upload)
 
@@ -125,7 +164,9 @@ class SearchJobService:
         return self.jobs.get_public_search_job(search_token)
 
     def save_public_search_feedback(
-        self, search_token: str, rating: Literal["up", "down"],
+        self,
+        search_token: str,
+        rating: Literal["up", "down"],
     ) -> SearchFeedbackRecord | None:
         return self.jobs.save_public_search_feedback(search_token, rating)
 
@@ -154,11 +195,7 @@ class SearchJobService:
         accepted_started_at: float | None = None,
         upload: StagedUpload | None = None,
     ) -> None:
-        run_started_at = (
-            accepted_started_at
-            if accepted_started_at is not None
-            else time.perf_counter()
-        )
+        run_started_at = accepted_started_at if accepted_started_at is not None else time.perf_counter()
         stage_durations_ms: dict[str, int] = {}
 
         def record_stage(stage: str, duration_ms: int) -> None:
@@ -278,9 +315,7 @@ class SearchJobService:
             input_duration_seconds=input_duration_seconds,
             total_duration_ms=_duration_ms(time.perf_counter() - run_started_at),
         )
-        stage_durations_ms["persist"] = _duration_ms(
-            time.perf_counter() - persist_started_at
-        )
+        stage_durations_ms["persist"] = _duration_ms(time.perf_counter() - persist_started_at)
         diagnostics: dict[str, object] = {"input_duration_seconds": input_duration_seconds}
         if download_failure is not None:
             diagnostics["download_failure"] = download_failure.to_dict()

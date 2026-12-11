@@ -40,28 +40,54 @@ function parseSearchHistoryEntry(value: unknown): SearchHistoryEntry | null {
   if (!value || typeof value !== "object") {
     return null;
   }
-  const source = "source" in value ? parseClipSource(value.source)
-    : "tiktokUrl" in value && typeof value.tiktokUrl === "string" && value.tiktokUrl.trim()
-      ? { kind: "link", url: value.tiktokUrl } satisfies ClipSourceMetadata : null;
+  const source =
+    "source" in value
+      ? parseClipSource(value.source)
+      : "tiktokUrl" in value && typeof value.tiktokUrl === "string" && value.tiktokUrl.trim()
+        ? ({ kind: "link", url: value.tiktokUrl } satisfies ClipSourceMetadata)
+        : null;
   if (
     !source ||
-    !("id" in value) || typeof value.id !== "string" || !value.id ||
-    !("searchedAt" in value) || typeof value.searchedAt !== "string" || Number.isNaN(Date.parse(value.searchedAt)) ||
-    !("streamer" in value) || typeof value.streamer !== "string" || !value.streamer ||
-    !("profileImageUrl" in value) || !(typeof value.profileImageUrl === "string" || value.profileImageUrl === null) ||
-    !("streamTitle" in value) || typeof value.streamTitle !== "string" || !value.streamTitle ||
-    !("twitchUrlAtTimestamp" in value) || typeof value.twitchUrlAtTimestamp !== "string" || !value.twitchUrlAtTimestamp ||
-    !("timestampSeconds" in value) || typeof value.timestampSeconds !== "number" || !Number.isFinite(value.timestampSeconds) || value.timestampSeconds < 0 ||
-    !("additionalMatchCount" in value) || typeof value.additionalMatchCount !== "number" || !Number.isInteger(value.additionalMatchCount) || value.additionalMatchCount < 0
+    !("id" in value) ||
+    typeof value.id !== "string" ||
+    !value.id ||
+    !("searchedAt" in value) ||
+    typeof value.searchedAt !== "string" ||
+    Number.isNaN(Date.parse(value.searchedAt)) ||
+    !("streamer" in value) ||
+    typeof value.streamer !== "string" ||
+    !value.streamer ||
+    !("profileImageUrl" in value) ||
+    !(typeof value.profileImageUrl === "string" || value.profileImageUrl === null) ||
+    !("streamTitle" in value) ||
+    typeof value.streamTitle !== "string" ||
+    !value.streamTitle ||
+    !("twitchUrlAtTimestamp" in value) ||
+    typeof value.twitchUrlAtTimestamp !== "string" ||
+    !value.twitchUrlAtTimestamp ||
+    !("timestampSeconds" in value) ||
+    typeof value.timestampSeconds !== "number" ||
+    !Number.isFinite(value.timestampSeconds) ||
+    value.timestampSeconds < 0 ||
+    !("additionalMatchCount" in value) ||
+    typeof value.additionalMatchCount !== "number" ||
+    !Number.isInteger(value.additionalMatchCount) ||
+    value.additionalMatchCount < 0
   ) {
     return null;
   }
   return {
     id: value.id,
-    searchToken: "searchToken" in value
-      ? isSearchToken(value.searchToken) ? value.searchToken : null
-      : source.kind === "upload" && value.id.startsWith("upload::") && isSearchToken(value.id.slice("upload::".length))
-        ? value.id.slice("upload::".length) : null,
+    searchToken:
+      "searchToken" in value
+        ? isSearchToken(value.searchToken)
+          ? value.searchToken
+          : null
+        : source.kind === "upload" &&
+            value.id.startsWith("upload::") &&
+            isSearchToken(value.id.slice("upload::".length))
+          ? value.id.slice("upload::".length)
+          : null,
     searchedAt: value.searchedAt,
     source,
     streamer: value.streamer,
@@ -114,10 +140,12 @@ export function readSearchHistory(): SearchHistoryEntry[] {
       return [];
     }
 
-    return parsed.flatMap((value: unknown) => {
-      const entry = parseSearchHistoryEntry(value);
-      return entry ? [entry] : [];
-    }).slice(0, MAX_SEARCH_HISTORY_ENTRIES);
+    return parsed
+      .flatMap((value: unknown) => {
+        const entry = parseSearchHistoryEntry(value);
+        return entry ? [entry] : [];
+      })
+      .slice(0, MAX_SEARCH_HISTORY_ENTRIES);
   } catch {
     return [];
   }

@@ -4,9 +4,8 @@ from typing import Protocol
 
 import numpy as np
 
-from sources.audio_source import AudioSource
 from pipeline.embedder import Embedder
-from sources.audio_chunk import AudioChunk
+from sources.audio_source import AudioSource
 
 
 class _FingerprintWriter(Protocol):
@@ -67,24 +66,14 @@ class IngestSession:
                     timestamps = extraction.timestamps
                     metrics = extraction.metrics
                     store_model_version = getattr(self.fingerprints, "model_version", None)
-                    store_preprocessing_version = getattr(
-                        self.fingerprints, "preprocessing_version", None
-                    )
-                    if (
-                        store_model_version is not None
-                        and extraction.model_version != store_model_version
-                    ):
-                        raise ValueError(
-                            "Ingest NMFP model version does not match the vector index"
-                        )
+                    store_preprocessing_version = getattr(self.fingerprints, "preprocessing_version", None)
+                    if store_model_version is not None and extraction.model_version != store_model_version:
+                        raise ValueError("Ingest NMFP model version does not match the vector index")
                     if (
                         store_preprocessing_version is not None
-                        and extraction.preprocessing_version
-                        != store_preprocessing_version
+                        and extraction.preprocessing_version != store_preprocessing_version
                     ):
-                        raise ValueError(
-                            "Ingest NMFP preprocessing version does not match the vector index"
-                        )
+                        raise ValueError("Ingest NMFP preprocessing version does not match the vector index")
                     logger.info(
                         "timing event=nmfp_ingest_extract video_id=%s offset_seconds=%.3f "
                         "audio_seconds=%.3f cold_start=%s model_load_ms=%d preprocessing_ms=%d "

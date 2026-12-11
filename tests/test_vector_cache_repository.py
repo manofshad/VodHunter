@@ -27,12 +27,14 @@ class FakeCursor:
     def fetchall(self):
         if "pg_partition_tree" in self.last_query:
             return [
-                (1, "fingerprint_embeddings_creator_1", 101,
-                 "fingerprint_embeddings_creator_1_hnsw_cos", 1_000_000),
-                (35, "fingerprint_embeddings_creator_35",
-                 None if self.missing_index else 135,
-                 None if self.missing_index else "fingerprint_embeddings_creator_35_hnsw_cos",
-                 None if self.missing_index else 900_000),
+                (1, "fingerprint_embeddings_creator_1", 101, "fingerprint_embeddings_creator_1_hnsw_cos", 1_000_000),
+                (
+                    35,
+                    "fingerprint_embeddings_creator_35",
+                    None if self.missing_index else 135,
+                    None if self.missing_index else "fingerprint_embeddings_creator_35_hnsw_cos",
+                    None if self.missing_index else 900_000,
+                ),
             ]
         raise AssertionError(self.last_query)
 

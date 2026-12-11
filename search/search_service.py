@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
 import logging
 import time
-from typing import Callable, Protocol
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from typing import Protocol
 
 import numpy as np
 
@@ -46,6 +47,7 @@ class _FingerprintReader(Protocol):
         date_range: SearchDateRange | None = None,
     ) -> list[FingerprintCandidate]: ...
 
+
 logger = logging.getLogger("uvicorn.error")
 
 # TikTok "sped up" edits raise pitch along with tempo, which NMFP does not
@@ -65,7 +67,7 @@ class _RankedSourceEntry:
 def _duration_ms(seconds: float | None) -> int | None:
     if seconds is None:
         return None
-    return max(int(round(seconds * 1000.0)), 0)
+    return max(round(seconds * 1000.0), 0)
 
 
 def _record_stage_timing(
@@ -184,24 +186,18 @@ class SearchService:
             finally:
                 _record_stage_timing("fingerprint", started_at, on_stage_timing)
             metadata.embed_duration_ms = _duration_ms(time.perf_counter() - started_at)
-            metadata.query_fingerprint_count = int(len(query_timestamps))
+            metadata.query_fingerprint_count = len(query_timestamps)
 
             observation = _embedding_observation(self.query_embedder)
             metadata.model_startup_duration_ms = observation["model_startup_duration_ms"]
-            metadata.fingerprint_preprocessing_duration_ms = observation[
-                "fingerprint_preprocessing_duration_ms"
-            ]
-            metadata.fingerprint_inference_duration_ms = observation[
-                "fingerprint_inference_duration_ms"
-            ]
+            metadata.fingerprint_preprocessing_duration_ms = observation["fingerprint_preprocessing_duration_ms"]
+            metadata.fingerprint_inference_duration_ms = observation["fingerprint_inference_duration_ms"]
             metadata.fingerprint_duration_ms = observation["fingerprint_duration_ms"]
             metadata.model_cold_start = observation["cold_start"]
-            metadata.model_version = observation["model_version"] or getattr(
-                self.fingerprints, "model_version", None
+            metadata.model_version = observation["model_version"] or getattr(self.fingerprints, "model_version", None)
+            metadata.preprocessing_version = observation["preprocessing_version"] or getattr(
+                self.fingerprints, "preprocessing_version", None
             )
-            metadata.preprocessing_version = observation[
-                "preprocessing_version"
-            ] or getattr(self.fingerprints, "preprocessing_version", None)
 
             resolved_duration = query_duration_seconds
             if resolved_duration is None:
@@ -233,8 +229,7 @@ class SearchService:
 
                 top_k = self.top_k
                 logger.info(
-                    "timing event=search_creator_lookup streamer=%s creator_id=%d "
-                    "query_fingerprint_count=%d top_k=%d",
+                    "timing event=search_creator_lookup streamer=%s creator_id=%d query_fingerprint_count=%d top_k=%d",
                     normalized_streamer,
                     creator_id,
                     int(query_embeddings.shape[0]),
@@ -252,9 +247,7 @@ class SearchService:
                 )
             finally:
                 _record_stage_timing("vector_retrieval", started_at, on_stage_timing)
-            metadata.vector_query_duration_ms = _duration_ms(
-                time.perf_counter() - query_started_at
-            )
+            metadata.vector_query_duration_ms = _duration_ms(time.perf_counter() - query_started_at)
             metadata.candidate_count = len(candidates)
 
             if on_stage_change is not None:
@@ -320,9 +313,7 @@ class SearchService:
                 row = video_rows.get(segment.video_id)
                 timestamp_url = None
                 if row is not None:
-                    timestamp_url = build_twitch_timestamp_url(
-                        row.url, int(round(segment.vod_start))
-                    )
+                    timestamp_url = build_twitch_timestamp_url(row.url, round(segment.vod_start))
                 segments.append(replace(segment, video_url_at_timestamp=timestamp_url))
 
             segments_by_video_id: dict[int, list[SearchSegment]] = {}
@@ -390,9 +381,7 @@ class SearchService:
                 profile_image_url=primary_row.creator_profile_image_url,
                 video_id=primary_row.id,
                 video_url=primary_row.url,
-                video_url_at_timestamp=build_twitch_timestamp_url(
-                    primary_row.url, primary_timestamp
-                ),
+                video_url_at_timestamp=build_twitch_timestamp_url(primary_row.url, primary_timestamp),
                 thumbnail_url=primary_row.thumbnail_url,
                 title=primary_row.title,
                 timestamp_seconds=primary_timestamp,
@@ -439,9 +428,7 @@ class SearchService:
             slowed_wav = self.preprocessor.prepare_slowed(prepared_wav, speed)
             try:
                 embeddings, timestamps = self.query_embedder.embed(slowed_wav)
-                embeddings, timestamps = self._audible_fingerprints(
-                    slowed_wav, embeddings, timestamps
-                )
+                embeddings, timestamps = self._audible_fingerprints(slowed_wav, embeddings, timestamps)
             finally:
                 self.preprocessor.cleanup(slowed_wav)
             _add_duration(metadata, "embed_duration_ms", started_at)
@@ -520,9 +507,7 @@ class SearchService:
             score=score,
             segments=[],
             unmatched_ranges=(
-                unmatched_ranges
-                if unmatched_ranges is not None
-                else _whole_query_unmatched(query_duration_seconds)
+                unmatched_ranges if unmatched_ranges is not None else _whole_query_unmatched(query_duration_seconds)
             ),
             query_duration_seconds=query_duration_seconds,
         )

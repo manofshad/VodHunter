@@ -10,5 +10,4 @@ from pipeline.nmfp_inference import NMFPExtractionResult
 class QueryEmbedder(Protocol):
     last_result: NMFPExtractionResult | None
 
-    def embed(self, wav_path: str) -> tuple[np.ndarray, np.ndarray]:
-        ...
+    def embed(self, wav_path: str) -> tuple[np.ndarray, np.ndarray]: ...

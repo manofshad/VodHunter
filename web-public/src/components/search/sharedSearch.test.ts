@@ -12,13 +12,23 @@ describe("parseSharedSearchLocation", () => {
     });
   });
 
-  it.each(["", "#123", "#" + "x".repeat(42), "#" + "x".repeat(44), "#" + "!".repeat(43),
-           `#${searchToken}&extra`, `#${searchToken}%20`, `#${searchToken}\n`])("rejects an invalid share fragment %s", (hash) => {
+  it.each([
+    "",
+    "#123",
+    "#" + "x".repeat(42),
+    "#" + "x".repeat(44),
+    "#" + "!".repeat(43),
+    `#${searchToken}&extra`,
+    `#${searchToken}%20`,
+    `#${searchToken}\n`,
+  ])("rejects an invalid share fragment %s", (hash) => {
     expect(parseSharedSearchLocation({ pathname: "/share", search: "", hash })).toEqual({ kind: "invalid" });
   });
 
   it.each(["?search_id=123", `?search_token=${searchToken}`])("rejects query-based access %s", (search) => {
-    expect(parseSharedSearchLocation({ pathname: "/share", search, hash: `#${searchToken}` })).toEqual({ kind: "invalid" });
+    expect(parseSharedSearchLocation({ pathname: "/share", search, hash: `#${searchToken}` })).toEqual({
+      kind: "invalid",
+    });
   });
 
   it("ignores tokens outside the share page", () => {

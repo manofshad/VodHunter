@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 import sys
+from pathlib import Path
 
 from dotenv import load_dotenv
-
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 if str(ROOT_DIR) not in sys.path:
@@ -32,23 +31,16 @@ def provision_streamer(streamer: str) -> tuple[int, str]:
         f"https://twitch.tv/{normalized}",
         profile_image_url=profile.get("profile_image_url"),
     )
-    partition_name = repositories.embedding_partitions.ensure_creator_partition(
-        creator_id
-    )
+    partition_name = repositories.embedding_partitions.ensure_creator_partition(creator_id)
     return creator_id, partition_name
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Provision a Twitch creator and LIST-partitioned HNSW index."
-    )
+    parser = argparse.ArgumentParser(description="Provision a Twitch creator and LIST-partitioned HNSW index.")
     parser.add_argument("--streamer", required=True, help="Twitch login name")
     args = parser.parse_args(argv)
     creator_id, partition_name = provision_streamer(args.streamer)
-    print(
-        f"provisioned streamer={args.streamer.strip().lower()} "
-        f"creator_id={creator_id} partition={partition_name}"
-    )
+    print(f"provisioned streamer={args.streamer.strip().lower()} creator_id={creator_id} partition={partition_name}")
     return 0
 
 

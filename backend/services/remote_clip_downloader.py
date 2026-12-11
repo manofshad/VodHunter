@@ -73,9 +73,7 @@ _DIRECT_VIDEO_PATHS = (
     re.compile(r"/share/video/[0-9]+/?"),
     re.compile(r"/embed/[0-9]+/?"),
 )
-_CANONICAL_VIDEO_PATH = re.compile(
-    r"/@(?P<username>[A-Za-z0-9_.-]+)/video/(?P<video_id>[0-9]+)/?"
-)
+_CANONICAL_VIDEO_PATH = re.compile(r"/@(?P<username>[A-Za-z0-9_.-]+)/video/(?P<video_id>[0-9]+)/?")
 _TIKTOK_SHARE_PATH = re.compile(r"/t/[A-Za-z0-9_]+/?")
 _TIKTOK_VM_SHARE_PATH = re.compile(r"/[A-Za-z0-9_]+/?")
 _TIKTOK_REDIRECT_STATUSES = {301, 302, 303, 307, 308}
@@ -110,7 +108,8 @@ _DIRECT_CLIP_RULES = (
 
 
 def _download_failure_diagnostics(
-    clip: ClipUrl, result: subprocess.CompletedProcess[str],
+    clip: ClipUrl,
+    result: subprocess.CompletedProcess[str],
 ) -> DownloadFailureDiagnostics:
     category: Literal["http_error", "login_required", "bot_challenge", "provider_error"] = "provider_error"
     stage: Literal["media", "extraction", "unknown"] = "unknown"
@@ -205,12 +204,8 @@ def _parse_tiktok_url(raw_url: str) -> ClipUrl:
     is_direct_video = host in _DIRECT_TIKTOK_HOSTS and any(
         pattern.fullmatch(parsed.path) for pattern in _DIRECT_VIDEO_PATHS
     )
-    is_short_share = (
-        host in {"tiktok.com", "www.tiktok.com"}
-        and _TIKTOK_SHARE_PATH.fullmatch(parsed.path)
-    ) or (
-        host in {"vm.tiktok.com", "vt.tiktok.com"}
-        and _TIKTOK_VM_SHARE_PATH.fullmatch(parsed.path)
+    is_short_share = (host in {"tiktok.com", "www.tiktok.com"} and _TIKTOK_SHARE_PATH.fullmatch(parsed.path)) or (
+        host in {"vm.tiktok.com", "vt.tiktok.com"} and _TIKTOK_VM_SHARE_PATH.fullmatch(parsed.path)
     )
 
     if not is_direct_video and not is_short_share:
@@ -235,7 +230,6 @@ def validate_clip_url(raw_url: str) -> str:
 
 
 class RemoteClipDownloader:
-
     def __init__(
         self,
         temp_dir: str,
@@ -260,9 +254,7 @@ class RemoteClipDownloader:
     def _request_tiktok_redirect(self, url: str) -> tuple[int, str | None]:
         parsed = urlparse(url)
         connection_type = (
-            http.client.HTTPSConnection
-            if parsed.scheme.lower() == "https"
-            else http.client.HTTPConnection
+            http.client.HTTPSConnection if parsed.scheme.lower() == "https" else http.client.HTTPConnection
         )
         connection = connection_type(parsed.hostname, timeout=self.resolve_timeout_seconds)
         response = None
@@ -297,15 +289,11 @@ class RemoteClipDownloader:
             status, location = self._request_tiktok_redirect(current_url)
 
             if status in _TIKTOK_TRANSIENT_STATUS_CODES:
-                raise _TransientTikTokResolveError(
-                    f"TikTok short-link resolver returned HTTP {status}"
-                )
+                raise _TransientTikTokResolveError(f"TikTok short-link resolver returned HTTP {status}")
             if status not in _TIKTOK_REDIRECT_STATUSES:
                 raise InvalidClipUrlError(_SHORT_LINK_TARGET_ERROR)
             if not location:
-                raise InvalidClipUrlError(
-                    "TikTok short link returned a redirect without a destination"
-                )
+                raise InvalidClipUrlError("TikTok short link returned a redirect without a destination")
 
             candidate_url = urljoin(current_url, location)
             try:
@@ -355,9 +343,7 @@ class RemoteClipDownloader:
                         type(exc).__name__,
                         exc_info=True,
                     )
-                    raise DownloadError(
-                        "TikTok short link could not be resolved right now. Please try again."
-                    ) from exc
+                    raise DownloadError("TikTok short link could not be resolved right now. Please try again.") from exc
 
                 delay = self.resolve_retry_delay_seconds * (2 ** (attempt - 1))
                 logger.warning(
@@ -421,7 +407,9 @@ class RemoteClipDownloader:
                 if attempt_count == 2:
                     logger.warning("tiktok_download_retry attempt_count=2 retry_outcome=timeout")
                 if parsed_url.platform == "youtube":
-                    logger.warning("youtube_download_failed reason=timeout proxy_configured=%s", bool(self.youtube_proxy_url))
+                    logger.warning(
+                        "youtube_download_failed reason=timeout proxy_configured=%s", bool(self.youtube_proxy_url)
+                    )
                     raise DownloadError(_YOUTUBE_DOWNLOAD_ERROR) from None
                 raise DownloadError(f"yt-dlp timed out while downloading {parsed_url.platform} clip") from exc
             except OSError:
@@ -431,7 +419,9 @@ class RemoteClipDownloader:
                 if parsed_url.platform != "youtube":
                     raise
                 self._cleanup_download(output_prefix)
-                logger.warning("youtube_download_failed reason=process_error proxy_configured=%s", bool(self.youtube_proxy_url))
+                logger.warning(
+                    "youtube_download_failed reason=process_error proxy_configured=%s", bool(self.youtube_proxy_url)
+                )
                 raise DownloadError(_YOUTUBE_DOWNLOAD_ERROR) from None
 
             if result.returncode == 0:
@@ -485,7 +475,8 @@ class RemoteClipDownloader:
             raise DownloadError(message, diagnostics=diagnostics)
 
         matches = [
-            path for path in glob.glob(f"{output_prefix}.*")
+            path
+            for path in glob.glob(f"{output_prefix}.*")
             if os.path.isfile(path) and not path.endswith((".part", ".ytdl", ".json"))
         ]
         if not matches:

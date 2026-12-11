@@ -45,7 +45,8 @@ export function isSupportedClipUrl(rawUrl: string): boolean {
       return /^\/shorts\/[A-Za-z0-9_-]{11}\/?$/.test(parsed.pathname);
     }
 
-    const isDirectVideo = DIRECT_TIKTOK_HOSTS.has(host) && DIRECT_VIDEO_PATHS.some((pattern) => pattern.test(parsed.pathname));
+    const isDirectVideo =
+      DIRECT_TIKTOK_HOSTS.has(host) && DIRECT_VIDEO_PATHS.some((pattern) => pattern.test(parsed.pathname));
     const isShortShare =
       (host === "tiktok.com" || host === "www.tiktok.com") && /^\/t\/[A-Za-z0-9_]+\/?$/.test(parsed.pathname);
     const isVmShare =

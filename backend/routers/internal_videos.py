@@ -15,7 +15,6 @@ from storage.errors import (
     VideoOwnerMismatchError,
 )
 
-
 router = APIRouter(prefix="/internal/videos", tags=["internal_videos"])
 
 

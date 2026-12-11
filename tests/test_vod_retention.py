@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -14,8 +14,7 @@ from runners.run_vod_retention import (
 )
 from services.vod_retention import VodRetentionResult, purge_expired_vods
 
-
-UTC = timezone.utc
+UTC = UTC
 ROOT_DIR = Path(__file__).resolve().parents[1]
 
 
@@ -34,7 +33,7 @@ class FakeDatabase:
         self.rollbacks = 0
         self.connections: list[FakeConnection] = []
 
-    def connect(self, database_url: str) -> "FakeConnection":
+    def connect(self, database_url: str) -> FakeConnection:
         assert database_url == "postgresql://example/vodhunter"
         connection = FakeConnection(self)
         self.connections.append(connection)
@@ -67,7 +66,7 @@ class FakeConnection:
         self.snapshot_value: dict[str, object] | None = None
         self.cursor_value = FakeCursor(database)
 
-    def __enter__(self) -> "FakeConnection":
+    def __enter__(self) -> FakeConnection:
         self.snapshot_value = self.database.snapshot()
         return self
 
@@ -80,7 +79,7 @@ class FakeConnection:
             self.database.commits += 1
         return False
 
-    def cursor(self) -> "FakeCursor":
+    def cursor(self) -> FakeCursor:
         return self.cursor_value
 
 
@@ -91,7 +90,7 @@ class FakeCursor:
         self.rows: list[tuple[int, ...]] = []
         self.rowcount = -1
 
-    def __enter__(self) -> "FakeCursor":
+    def __enter__(self) -> FakeCursor:
         return self
 
     def __exit__(self, exc_type, exc, tb) -> bool:
@@ -122,10 +121,7 @@ class FakeCursor:
                     video_id,
                 )
             )
-            self.rows = [
-                (video_id, int(self.database.videos[video_id]["creator_id"]))
-                for video_id in candidate_ids
-            ]
+            self.rows = [(video_id, int(self.database.videos[video_id]["creator_id"])) for video_id in candidate_ids]
             return
 
         if normalized_query.startswith("UPDATE search_requests"):
@@ -260,11 +256,7 @@ def test_purges_only_strictly_older_non_active_vods_and_preserves_unrelated_rows
     assert database.rollbacks == 0
 
     executed = database.connections[0].cursor_value.executed
-    candidate_query, candidate_params = next(
-        (query, params)
-        for query, params in executed
-        if "SELECT v.id" in query
-    )
+    candidate_query, candidate_params = next((query, params) for query, params in executed if "SELECT v.id" in query)
     assert "NOW()" in candidate_query
     assert "v.streamed_at IS NOT NULL" in candidate_query
     assert "v.streamed_at < NOW()" in candidate_query

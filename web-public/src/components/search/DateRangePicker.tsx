@@ -341,7 +341,11 @@ export function DateRangePicker({ streamedFrom, streamedTo, disabled, onChange }
       </div>
 
       {isOpen ? (
-        <section id={customPanelId} aria-label="Custom stream date range" className="border-t border-gray-700 bg-gray-900/35">
+        <section
+          id={customPanelId}
+          aria-label="Custom stream date range"
+          className="border-t border-gray-700 bg-gray-900/35"
+        >
           <div className="flex flex-col gap-2 border-b border-gray-700 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm font-semibold text-white">Custom range</p>
             <p className="rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-xs font-medium text-gray-100">

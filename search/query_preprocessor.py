@@ -1,14 +1,13 @@
-from fractions import Fraction
-from pathlib import Path
 import math
 import shutil
 import subprocess
 import uuid
+from fractions import Fraction
+from pathlib import Path
 
 import numpy as np
 
 from pipeline.nmfp_inference import NMFP_SAMPLE_RATE, segment_audio_windows
-
 
 # Twitch replaces muted music with digital silence. Silent query windows match
 # those stretches in every VOD, so they carry no evidence about the source.
@@ -45,19 +44,21 @@ class QueryPreprocessor:
         ]
         if duration_limit_seconds is not None:
             cmd.extend(["-t", f"{duration_limit_seconds:.6f}"])
-        cmd.extend([
-            "-vn",
-            "-ar",
-            str(NMFP_SAMPLE_RATE),
-            "-ac",
-            "1",
-            "-c:a",
-            "pcm_s16le",
-            "-y",
-            str(output_path),
-            "-loglevel",
-            "error",
-        ])
+        cmd.extend(
+            [
+                "-vn",
+                "-ar",
+                str(NMFP_SAMPLE_RATE),
+                "-ac",
+                "1",
+                "-c:a",
+                "pcm_s16le",
+                "-y",
+                str(output_path),
+                "-loglevel",
+                "error",
+            ]
+        )
 
         try:
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
@@ -94,9 +95,7 @@ class QueryPreprocessor:
             raise ValueError("speed must be a finite number above 1")
         ratio = Fraction(speed).limit_denominator(100)
         audio, sample_rate = sf.read(wav_path, dtype="float32", always_2d=False)
-        slowed = resample_poly(
-            np.asarray(audio, dtype=np.float32), ratio.numerator, ratio.denominator
-        )
+        slowed = resample_poly(np.asarray(audio, dtype=np.float32), ratio.numerator, ratio.denominator)
         output_path = self.temp_dir / f"query_{uuid.uuid4().hex}.wav"
         try:
             sf.write(

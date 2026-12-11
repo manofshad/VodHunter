@@ -1,8 +1,8 @@
-from contextlib import asynccontextmanager
-from concurrent.futures import ThreadPoolExecutor
 import os
-from pathlib import Path
 import sys
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
+from pathlib import Path
 
 from dotenv import load_dotenv
 from fastapi import FastAPI
@@ -23,7 +23,6 @@ from backend.services.search_jobs import SearchJobService
 from backend.services.uploaded_clip_store import UploadedClipStore
 from backend.upload_body_limit import UploadBodyLimitMiddleware
 
-
 PUBLIC_MAX_DURATION_SECONDS = 180
 
 
@@ -43,9 +42,7 @@ def create_public_app(
     internal_api_key: str | None = None,
 ) -> FastAPI:
     configured_internal_api_key = (
-        internal_api_key.strip()
-        if internal_api_key is not None
-        else os.getenv("INTERNAL_API_KEY", "").strip()
+        internal_api_key.strip() if internal_api_key is not None else os.getenv("INTERNAL_API_KEY", "").strip()
     )
 
     if enable_lifespan:
@@ -53,9 +50,7 @@ def create_public_app(
         @asynccontextmanager
         async def lifespan(app: FastAPI):
             data_dir = Path(ROOT_DIR) / "data"
-            repositories = bootstrap_shared.build_repositories(
-                database_url=os.getenv("DATABASE_URL", "").strip()
-            )
+            repositories = bootstrap_shared.build_repositories(database_url=os.getenv("DATABASE_URL", "").strip())
             search_stack = bootstrap_shared.build_search_stack(
                 repositories=repositories,
                 max_duration_seconds=PUBLIC_MAX_DURATION_SECONDS,
