@@ -1,0 +1,73 @@
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+extend-exclude = ["alembic/versions", "web-public"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "SIM", "BLE", "T20", "I", "RUF", "C4", "PIE", "RET", "TID"]
+ignore = ["E501", "SIM117"]
+allowed-confusables = ["’"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["backend", "pipeline", "runners", "scripts", "search", "services", "sources", "storage", "tests"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"os.getenv".msg = "Read environment variables only in entrypoints and bootstrap modules, then pass values in."
+"os.environ".msg = "Read environment variables only in entrypoints and bootstrap modules, then pass values in."
+
+[tool.ruff.lint.per-file-ignores]
+"alembic/env.py" = ["TID251"]
+"backend/apps/public.py" = ["TID251", "E402"]
+"backend/bootstrap_*.py" = ["TID251"]
+"docker/**/*.py" = ["TID251", "T20"]
+"pipeline/nmfp_inference.py" = ["TID251"]
+"pipeline/scheduled_embedder.py" = ["BLE001"]
+"runners/*.py" = ["TID251", "T20", "E402"]
+"runners/run_backfill_ingest.py" = ["TID251", "T20", "E402", "BLE001", "B023"]
+"runners/run_hybrid_ingest.py" = ["TID251", "T20", "E402", "BLE001", "B023"]
+"scripts/*.py" = ["TID251", "T20"]
+"services/twitch_monitor.py" = ["TID251"]
+"tests/**/*.py" = ["TID251", "BLE001", "RUF012"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["backend", "pipeline", "runners", "scripts", "search", "services", "sources", "storage"]
+explicit_package_bases = true
+namespace_packages = true
+ignore_missing_imports = true
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+
+[tool.importlinter]
+root_packages = ["backend", "pipeline", "runners", "scripts", "search", "services", "sources", "storage"]
+
+[[tool.importlinter.contracts]]
+name = "Product layers depend only downward"
+type = "layers"
+layers = [
+    "runners",
+    "backend",
+    "search | sources",
+    "pipeline",
+    "services",
+    "storage",
+]
+ignore_imports = [
+    "pipeline.ingest_session -> sources.audio_chunk",
+    "pipeline.ingest_session -> sources.audio_source",
+    "services.vod_retention -> backend.db_url",
+    "storage.database -> backend.db_url",
+    "storage.database -> pipeline.nmfp_inference",
+    "storage.fingerprint_repository -> pipeline.nmfp_inference",
+    "storage.fingerprint_repository -> search.models",
+    "storage.search_job_repository -> search.access",
+    "storage.search_job_repository -> search.models",
+    "storage.search_job_repository -> search.twitch_time",
+]
+
+[[tool.importlinter.contracts]]
+name = "Product code never imports scripts"
+type = "forbidden"
+source_modules = ["backend", "pipeline", "runners", "search", "services", "sources", "storage"]
+forbidden_modules = ["scripts"]
