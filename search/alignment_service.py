@@ -84,11 +84,14 @@ def _candidate_runs(
 
     for video_id, center in buckets:
         best_by_query: dict[int, FingerprintCandidate] = {}
+        exact_by_query: dict[int, FingerprintCandidate] = {}
         for candidate in candidate_list:
             if candidate.video_id != video_id:
                 continue
             if abs(candidate.offset - center) > config.offset_tolerance_seconds:
                 continue
+            if abs(candidate.offset - center) <= 1e-6:
+                exact_by_query[candidate.query_index] = candidate
             current = best_by_query.get(candidate.query_index)
             if current is None or (
                 candidate.similarity,
@@ -101,18 +104,21 @@ def _candidate_runs(
             ):
                 best_by_query[candidate.query_index] = candidate
 
-        ordered = sorted(
-            best_by_query.values(),
-            key=lambda candidate: (candidate.query_time, candidate.query_index),
-        )
-        run: list[FingerprintCandidate] = []
-        for candidate in ordered:
-            if run and candidate.query_time - run[-1].query_time > maximum_step:
+        tracks = [best_by_query]
+        if len(exact_by_query) >= config.min_support and len(
+            {hit.fingerprint_id for hit in best_by_query.values()}
+        ) < len(best_by_query):
+            tracks.append(exact_by_query)
+        for track in tracks:
+            ordered = sorted(track.values(), key=lambda candidate: (candidate.query_time, candidate.query_index))
+            run: list[FingerprintCandidate] = []
+            for candidate in ordered:
+                if run and candidate.query_time - run[-1].query_time > maximum_step:
+                    runs.append(run)
+                    run = []
+                run.append(candidate)
+            if run:
                 runs.append(run)
-                run = []
-            run.append(candidate)
-        if run:
-            runs.append(run)
 
     return runs
 
@@ -128,7 +134,8 @@ def _segment_from_run(
     refined = [
         candidate for candidate in run if abs(candidate.offset - median_offset) <= config.offset_tolerance_seconds
     ]
-    if len(refined) < config.min_support:
+    distinct_support = len({candidate.fingerprint_id for candidate in refined})
+    if distinct_support < config.min_support:
         return None
 
     refined.sort(key=lambda candidate: (candidate.query_time, candidate.query_index))
@@ -147,13 +154,13 @@ def _segment_from_run(
     reciprocal_ranks = [1.0 / (candidate.rank + 1) for candidate in refined]
     mean_similarity = float(np.mean(similarities))
     mean_reciprocal_rank = float(np.mean(reciprocal_ranks))
-    top_rank = sum(candidate.rank == 0 for candidate in refined)
+    top_rank = len({candidate.fingerprint_id for candidate in refined if candidate.rank == 0})
 
     confidence = max(
         0.0,
         min(1.0, density * mean_similarity * mean_reciprocal_rank),
     )
-    ranking_score = len(refined) * density * mean_similarity * mean_reciprocal_rank
+    ranking_score = distinct_support * density * mean_similarity * mean_reciprocal_rank
     video_id = refined[0].video_id
     return SearchSegment(
         query_start=query_start,
@@ -166,7 +173,7 @@ def _segment_from_run(
         offset_seconds=median_offset,
         mean_similarity=mean_similarity,
         density=density,
-        supporting_fingerprints=len(refined),
+        supporting_fingerprints=distinct_support,
         top_rank_fingerprints=top_rank,
     )
 

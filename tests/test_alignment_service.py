@@ -295,6 +295,34 @@ def test_jump_cut_recovery_can_be_disabled() -> None:
     assert not result.found
 
 
+@pytest.mark.parametrize("vod_times", [(0, 0, 1, 1, 2, 2, 3, 3), (0, 0.5, 1, 1, 2, 2, 3, 3)])
+def test_repeated_hits_on_too_few_vod_fingerprints_do_not_establish_a_match(vod_times) -> None:
+    candidates = [_candidate(i * 0.5, 100 + vod_time - i * 0.5) for i, vod_time in enumerate(vod_times)]
+    assert not AlignmentService().align_candidates(candidates, query_duration_seconds=4).found
+
+
+def test_repeated_nearest_hits_do_not_hide_an_exact_second_choice_track() -> None:
+    exact = _track(0, 8, 100, similarity=0.85, rank=1)
+    repeats = [_candidate(i * 0.5, 100 - (i % 2) * 0.5) for i in range(8)]
+    result = AlignmentService().align_candidates(exact + repeats, query_duration_seconds=4)
+    assert result.found
+    assert result.timestamp_seconds == 100
+
+
+def test_jump_cut_chain_cannot_reuse_hits_to_reach_minimum_support() -> None:
+    candidates = [
+        _candidate(start + i * 0.5, offset - (i % 2) * 0.5) for start, offset in [(0, 100), (3, 110)] for i in range(5)
+    ]
+    assert not AlignmentService().align_candidates(candidates, query_duration_seconds=6).found
+
+
+def test_six_distinct_vod_fingerprints_are_enough_even_with_repeated_hits() -> None:
+    candidates = [
+        _candidate(i * 0.5, 100 + vod_time - i * 0.5) for i, vod_time in enumerate((0, 0.5, 1, 1, 2, 2, 3, 3.5))
+    ]
+    assert AlignmentService().align_candidates(candidates, query_duration_seconds=4).found
+
+
 def test_minimum_score_rejects_structurally_supported_weak_track() -> None:
     config = AlignmentConfig(min_score=0.10)
     weak_track = _track(0.0, 9, 100.0, similarity=0.05)
