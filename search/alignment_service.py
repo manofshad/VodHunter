@@ -61,35 +61,37 @@ class AlignmentConfig:
             raise ValueError("min_score must be in (0, 1]")
 
 
+def _offset_windows(
+    candidates: Iterable[FingerprintCandidate], config: AlignmentConfig
+) -> Iterable[tuple[float, list[FingerprintCandidate]]]:
+    by_video: dict[int, list[tuple[float, int, FingerprintCandidate]]] = {}
+    for index, candidate in enumerate(candidates):
+        by_video.setdefault(candidate.video_id, []).append((candidate.offset, index, candidate))
+    step = config.offset_bin_seconds
+    for video in sorted(by_video):
+        hits = sorted(by_video[video])
+        left = right = 0
+        for center in sorted({round(offset / step) * step for offset, _, _ in hits}):
+            while left < len(hits) and center - hits[left][0] > config.offset_tolerance_seconds:
+                left += 1
+            right = max(left, right)
+            while right < len(hits) and hits[right][0] - center <= config.offset_tolerance_seconds:
+                right += 1
+            if right - left >= config.min_support:
+                yield center, [hit[2] for hit in sorted(hits[left:right], key=lambda hit: hit[1])]
+
+
 def _candidate_runs(
     candidates: Iterable[FingerprintCandidate],
     config: AlignmentConfig,
 ) -> list[list[FingerprintCandidate]]:
-    candidate_list = list(candidates)
-    if not candidate_list:
-        return []
-
-    bucket_size = config.offset_bin_seconds
-    buckets = sorted(
-        {
-            (
-                candidate.video_id,
-                round(candidate.offset / bucket_size) * bucket_size,
-            )
-            for candidate in candidate_list
-        }
-    )
     runs: list[list[FingerprintCandidate]] = []
     maximum_step = config.fingerprint_hop_seconds + config.max_unmatched_gap_seconds + 1e-6
 
-    for video_id, center in buckets:
+    for center, nearby in _offset_windows(candidates, config):
         best_by_query: dict[int, FingerprintCandidate] = {}
         exact_by_query: dict[int, FingerprintCandidate] = {}
-        for candidate in candidate_list:
-            if candidate.video_id != video_id:
-                continue
-            if abs(candidate.offset - center) > config.offset_tolerance_seconds:
-                continue
+        for candidate in nearby:
             if abs(candidate.offset - center) <= 1e-6:
                 exact_by_query[candidate.query_index] = candidate
             current = best_by_query.get(candidate.query_index)

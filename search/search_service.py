@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from typing import Protocol
 
@@ -415,18 +416,7 @@ class SearchService:
         metadata: SearchExecutionMetadata,
         date_range: SearchDateRange | None,
     ) -> AlignmentResult | None:
-        best: tuple[AlignmentResult, float] | None = None
-        for speed in self.speed_recovery_factors:
-            started_at = time.perf_counter()
-            slowed_wav = self.preprocessor.prepare_slowed(prepared_wav, speed)
-            try:
-                embeddings, timestamps = self.query_embedder.embed(slowed_wav)
-                embeddings, timestamps = self._audible_fingerprints(slowed_wav, embeddings, timestamps)
-            finally:
-                self.preprocessor.cleanup(slowed_wav)
-            _add_duration(metadata, "embed_duration_ms", started_at)
-            if embeddings.size == 0:
-                continue
+        def search_speed(speed: float, embeddings: np.ndarray, timestamps: np.ndarray) -> AlignmentResult:
             started_at = time.perf_counter()
             candidates = self.fingerprints.query_fingerprint_candidates(
                 query_embeddings=embeddings,
@@ -445,6 +435,37 @@ class SearchService:
                 query_duration_seconds=query_duration_seconds * speed,
             )
             _add_duration(metadata, "alignment_duration_ms", started_at)
+            return result
+
+        def embed_speed(speed: float) -> tuple[np.ndarray, np.ndarray]:
+            started_at = time.perf_counter()
+            slowed_wav = self.preprocessor.prepare_slowed(prepared_wav, speed)
+            try:
+                embeddings, timestamps = self.query_embedder.embed(slowed_wav)
+                return self._audible_fingerprints(slowed_wav, embeddings, timestamps)
+            finally:
+                self.preprocessor.cleanup(slowed_wav)
+                _add_duration(metadata, "embed_duration_ms", started_at)
+
+        results: list[tuple[float, AlignmentResult]] = []
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="speed-search") as worker:
+            pending = None
+            for speed in self.speed_recovery_factors:
+                try:
+                    embeddings, timestamps = embed_speed(speed)
+                finally:
+                    if pending is not None:
+                        previous_speed, search = pending
+                        results.append((previous_speed, search.result()))
+                        pending = None
+                if embeddings.size:
+                    pending = (speed, worker.submit(search_speed, speed, embeddings, timestamps))
+            if pending is not None:
+                previous_speed, search = pending
+                results.append((previous_speed, search.result()))
+
+        best: tuple[AlignmentResult, float] | None = None
+        for speed, result in results:
             if not result.found or (result.score or 0.0) < SPEED_RECOVERY_MIN_SCORE:
                 continue
             if best is None or (result.score or 0.0) > (best[0].score or 0.0):
