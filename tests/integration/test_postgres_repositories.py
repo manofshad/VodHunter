@@ -78,6 +78,17 @@ def test_new_partition_indexes_cascade_lookups_by_fingerprint_id(store, database
     assert index is not None
 
 
+@pytest.mark.integration
+def test_existing_partition_provisioning_does_not_wait_for_retention(store, database_scope, monkeypatch) -> None:
+    creator_id = _create_creator(store, database_scope)
+    partitions = store.embedding_partitions
+    name = partitions.partition_name(creator_id)
+    monkeypatch.setenv("PGOPTIONS", "-c lock_timeout=500ms")
+    with partitions.database.connect() as writer:
+        writer.execute(f"LOCK TABLE {name} IN ROW EXCLUSIVE MODE")
+        assert partitions.ensure_creator_partition(creator_id) == name
+
+
 def _create_video(store, scope, creator_id: int, *, suffix: str = "") -> int:
     video_id = store.videos.create_video(
         creator_id=creator_id,
