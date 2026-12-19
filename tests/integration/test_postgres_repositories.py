@@ -59,6 +59,25 @@ def _create_creator(store, scope, *, suffix: str = "") -> int:
     return scope.remember_creator(creator_id)
 
 
+@pytest.mark.integration
+def test_new_partition_indexes_cascade_lookups_by_fingerprint_id(store, database_scope) -> None:
+    creator_id = _create_creator(store, database_scope)
+    partitions = store.embedding_partitions
+    with partitions.database.connect() as connection:
+        index = connection.execute(
+            """
+            SELECT 1
+            FROM pg_index AS idx
+            JOIN pg_attribute AS attr ON attr.attrelid = idx.indrelid AND attr.attnum = idx.indkey[0]
+            WHERE idx.indrelid = to_regclass(%s)
+              AND attr.attname = 'fingerprint_id'
+              AND idx.indisvalid AND idx.indpred IS NULL
+            """,
+            (partitions.partition_name(creator_id),),
+        ).fetchone()
+    assert index is not None
+
+
 def _create_video(store, scope, creator_id: int, *, suffix: str = "") -> int:
     video_id = store.videos.create_video(
         creator_id=creator_id,
