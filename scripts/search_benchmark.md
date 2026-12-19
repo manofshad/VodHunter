@@ -16,3 +16,5 @@ Supply a new report filename each time. The starter manifest uses private saved 
 Compare per-case outcomes using the same input hashes, labels, machine and runtime. A correct match requires both the VOD and labeled timing. Positive and negative rates have separate denominators. A skipped retrieval invalidates the run and is excluded from rates and latency. The CLI exits nonzero for invalid runs or execution errors. Ordinary misses remain reportable results.
 
 Timing covers one sequential search per case, including query preprocessing and recovery. It excludes model startup, reference ingestion, fixture editing, downloads, queuing and browser overhead. The small index and related clips make this a regression suite, not a production accuracy estimate. Keep independent real-world clips aside for evaluating changes after tuning.
+
+The benchmark clears cached query fingerprints before timing each case. Reference indexing and duplicate clips cannot warm this cache.

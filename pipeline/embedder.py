@@ -44,6 +44,14 @@ class Embedder:
         self.last_result = result
         return result
 
+    def extract_bytes(self, audio: bytes) -> NMFPExtractionResult:
+        self.last_result = self.fingerprinter.extract_wav_bytes(
+            audio,
+            expected_model_version=self.model_version,
+            expected_preprocessing_version=self.preprocessing_version,
+        )
+        return self.last_result
+
     def embed(
         self,
         audio_path: str,

@@ -185,7 +185,7 @@ class FingerprintRepository:
                 [
                     int(query_index),
                     float(query_time),
-                    embedding.astype(np.float32).tolist(),
+                    np.asarray(embedding, dtype=np.float32),
                 ]
             )
 
