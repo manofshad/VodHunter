@@ -1,6 +1,8 @@
 from datetime import UTC, datetime
+from threading import Event
 
 import numpy as np
+import pytest
 
 from pipeline.nmfp_inference import NMFPExtractionMetrics, NMFPExtractionResult
 from search.models import AlignmentResult, FingerprintCandidate, SearchDateRange, SearchSegment
@@ -371,6 +373,66 @@ def _speed_recovery_service(alignment, preprocessor=None, embedder=None) -> Sear
         alignment=alignment,
         speed_recovery_factors=(1.15, 1.3),
     )
+
+
+def test_earlier_lookup_error_takes_precedence_over_a_later_embedding_error() -> None:
+    class FailedStore(FakeStore):
+        def query_fingerprint_candidates(self, query_embeddings, query_timestamps, **kwargs):
+            if query_embeddings[0, 0] == 1:
+                raise ConnectionError("lookup failed")
+            return super().query_fingerprint_candidates(query_embeddings, query_timestamps, **kwargs)
+
+    class FailedEmbedder:
+        last_result = None
+
+        def embed(self, wav_path):
+            if wav_path.endswith("@1.3"):
+                raise RuntimeError("embedding failed")
+            return np.full((4, 2), int(wav_path.endswith("@1.15"))), np.arange(4) * 0.5
+
+    service = _speed_recovery_service(SequenceAlignment(AlignmentResult(found=False)), embedder=FailedEmbedder())
+    service.fingerprints = FailedStore()
+    with pytest.raises(ConnectionError, match="lookup failed"):
+        service.search_file("clip.mp4", "xqc", query_duration_seconds=10)
+
+
+def test_slowed_search_overlaps_next_embedding_and_keeps_the_stronger_result() -> None:
+    first_lookup = Event()
+    next_embedding = Event()
+
+    class ConcurrentStore(FakeStore):
+        def query_fingerprint_candidates(self, query_embeddings, query_timestamps, **kwargs):
+            if query_embeddings[0, 0] == 1:
+                first_lookup.set()
+                assert next_embedding.wait(5)
+            return super().query_fingerprint_candidates(query_embeddings, query_timestamps, **kwargs)
+
+    class SpeedEmbedder:
+        last_result = None
+
+        def embed(self, wav_path):
+            speed = {"clip.mp4": 0, "clip.mp4@1.15": 1, "clip.mp4@1.3": 2}[wav_path]
+            if speed == 2:
+                assert first_lookup.wait(5)
+                next_embedding.set()
+            return np.full((4, 2), speed), np.arange(4) * 0.5
+
+    def match(start, score):
+        return AlignmentResult(
+            found=True,
+            video_id=777,
+            timestamp_seconds=start,
+            score=score,
+            reason="matched",
+            segments=[SearchSegment(0, 4, 777, start, start + 4, score, 5, start, 0.8, 1, 8, 8)],
+        )
+
+    alignment = SequenceAlignment(AlignmentResult(found=False), match(10, 0.6), match(20, 0.9))
+    service = _speed_recovery_service(alignment, embedder=SpeedEmbedder())
+    service.fingerprints = ConcurrentStore()
+    execution = service.search_file("clip.mp4", "xqc", query_duration_seconds=10)
+    assert execution.result.timestamp_seconds == 20
+    assert execution.metadata.candidate_count == 3
 
 
 def test_unmatched_clip_is_retried_slowed_down_and_reported_in_clip_time() -> None:

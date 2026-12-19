@@ -92,6 +92,14 @@ def test_tracks_are_scoped_by_video_before_minimum_support() -> None:
     assert result.unmatched_ranges == [UnmatchedRange(0.0, 3.0)]
 
 
+def test_unsorted_hits_on_both_tolerance_edges_support_the_same_track() -> None:
+    candidates = [_candidate(i * 0.5, offset) for i, offset in enumerate([99, 99, 99, 100, 100, 100, 101, 101, 101])]
+    candidates.extend(_track(0, 5, 100, video_id=2))
+    candidates.extend(_track(0, 5, 500))
+    segments = build_alignment_segments(reversed(candidates), AlignmentConfig())
+    assert [(s.video_id, s.offset_seconds, s.supporting_fingerprints) for s in segments] == [(1, 100, 9)]
+
+
 def test_nearby_tracks_merge_within_one_video() -> None:
     config = AlignmentConfig(
         min_support=6,
