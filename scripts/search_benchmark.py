@@ -194,6 +194,7 @@ def run(corpus: Corpus, root: Path, url: str, temp: Path) -> list[dict[str, Any]
     rows = []
     for case in corpus.cases:
         clip = prepare(case, root / case.file, temp)
+        stack.query_embedder.clear_cache()
         started = perf_counter()
         execution = service.search_file(str(clip), case.streamer)
         ms = round((perf_counter() - started) * 1000, 2)
