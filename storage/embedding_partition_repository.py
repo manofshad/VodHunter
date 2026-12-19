@@ -60,7 +60,6 @@ class EmbeddingPartitionRepository:
                 )
                 attached_row = cur.fetchone()
                 if attached_row and attached_row[0]:
-                    # Even CREATE INDEX IF NOT EXISTS takes a SHARE lock that waits for retention deletes.
                     cur.execute(
                         """
                         SELECT 1 FROM pg_index
