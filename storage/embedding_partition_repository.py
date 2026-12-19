@@ -59,7 +59,20 @@ class EmbeddingPartitionRepository:
                     (partition_name,),
                 )
                 attached_row = cur.fetchone()
-                if not attached_row or not bool(attached_row[0]):
+                if attached_row and attached_row[0]:
+                    # Even CREATE INDEX IF NOT EXISTS takes a SHARE lock that waits for retention deletes.
+                    cur.execute(
+                        """
+                        SELECT 1 FROM pg_index
+                        WHERE indrelid = to_regclass(%s)
+                          AND indexrelid = to_regclass(%s)
+                          AND indisvalid
+                        """,
+                        (partition_name, index_name),
+                    )
+                    if cur.fetchone():
+                        return partition_name
+                else:
                     cur.execute(
                         f"""
                         CREATE TABLE {partition_name}
